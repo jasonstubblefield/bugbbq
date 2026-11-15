@@ -19,7 +19,8 @@ worktree with the fix.
   The copied `.env` may need `APP_URL` pointed at that host.
 - Otherwise, start the project's dev server from the worktree in the
   background, on a free port.
-- If you can't get it running after a couple of tries, ask me for the URL.
+- If you can't get it running after a couple of tries: in a review run, ask
+  me for the URL; in an unattended run, report "couldn't check".
 
 ## 2. Reproduce
 
@@ -44,9 +45,10 @@ One of:
 - **couldn't check**: why (e.g. needs production data, needs a login and I
   wasn't there to do it, the app wouldn't start)
 
-If the page needs a login, follow the Logins section of bbq-find-ui-bugs:
-ask me to log in in the Chrome or Safari tab. Never look up or fill in a
-password yourself.
+If the page needs a login, follow the Logins section of bbq-find-ui-bugs: in a
+review run, ask me to log in in the Chrome or Safari tab; in an unattended run,
+use a browser that already has a session or report "couldn't check". Never
+look up or fill in a password yourself.
 
 Put the result in the PR body or a PR comment: `UI check (<browser>): <result>`.
 

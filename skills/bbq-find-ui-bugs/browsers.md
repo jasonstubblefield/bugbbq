@@ -26,8 +26,8 @@ pages behind a login, switch to Chrome or Safari (see Logins in SKILL.md).
 It's the only backend that can emulate dark mode.
 
 **Chrome** is my real Chrome profile, so I'm probably already logged in. If a
-page asks for a login, leave the tab there and ask me to log in myself (see
-Logins in SKILL.md). Because it's my real account, anything you submit is
+page asks for a login, follow Logins in SKILL.md: in review mode leave the tab
+there and ask me to log in myself, in an unattended run skip the page. Because it's my real account, anything you submit is
 done as me: follow the form rule in SKILL.md strictly. Load the
 `anthropic-skills:chrome-browser` skill before the first Chrome call.
 - Phone width: `resize_window` resizes the whole window, and Chrome usually won't

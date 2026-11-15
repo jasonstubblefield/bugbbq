@@ -1,7 +1,7 @@
 ---
 name: bbq-find-bugs
-description: Review code for real bugs and file them as GitHub issues via gh CLI, one at a time with confirmation
-argument-hint: "[directory or files to review]"
+description: Review code for real bugs and file every verified one as a GitHub issue via gh CLI. Runs unattended by default; --review asks before each issue
+argument-hint: "[directory or files to review] [--review]"
 disable-model-invocation: true
 allowed-tools: >-
   Skill(code-review),
@@ -10,11 +10,20 @@ allowed-tools: >-
 ---
 
 Review $ARGUMENTS for real bugs, not style nits. Ignore TODOs and cosmetic stuff.
-If $ARGUMENTS is empty, ask me which directory or files to review before starting.
+
+## Mode
+
+- **Unattended (default)**: don't ask me anything. File every verified bug
+  that isn't a duplicate, then report. If no target was given, review the
+  repo's own source code (skip dependencies, generated files and build output).
+- **Review (`--review` in $ARGUMENTS)**: ask before filing each issue. If no
+  target was given, ask me which directory or files to review.
+
+`--review` is a flag, not part of the target.
 
 ## 1. Find candidates
 
-Run the `code-review` skill at `high` on the target (`high $ARGUMENTS`) to
+Run the `code-review` skill at `high` on the target (`high <target>`) to
 collect candidates. Keep only correctness findings; drop reuse, simplification
 and efficiency suggestions. If `code-review` isn't available, review the code
 yourself.
@@ -26,10 +35,18 @@ or validation upstream, and write down the concrete input or state that
 produces the wrong result or crash. If you can't name one, or a guard elsewhere
 already prevents it, drop it. Only verified bugs go on to filing.
 
+If the repo's CLAUDE.md or AGENTS.md names a reference for the project (a
+spec, API docs, the system being ported or emulated), read the code against
+it: behaviour that differs from the reference is a bug, and the reference is
+the source of the expected result.
+
 ## 3. File them
 
-Follow `filing.md` in this skill's folder for the title and the Summary
-block. After the Summary, the issue body contains:
+Follow `filing.md` in this skill's folder for the title, the Summary block and
+the filing steps for this run's mode. After the Summary, the issue body contains:
 - file:line references
 - what goes wrong, and the input or state that triggers it
-- why it's a bug (expected vs. actual)
+- why it's a bug: expected vs. actual, and where the expected result comes
+  from (the reference, the docs, a type or contract, another code path). The
+  fix skills write their tests from this, so be exact: real input values and
+  the real expected output, not "should work correctly"
