@@ -1,7 +1,7 @@
 ---
 name: bbq-find-ui-bugs
-description: Scan a running site in Playwright, Chrome or Safari for real UI/frontend bugs and file them as GitHub issues, one at a time with confirmation
-argument-hint: "[url and pages/flows to scan] [--browser playwright|chrome|safari]"
+description: Scan a running site in Playwright, Chrome or Safari for real UI/frontend bugs and file every confirmed one as a GitHub issue. Runs unattended by default; --review asks before each issue
+argument-hint: "[url and pages/flows to scan] [--browser playwright|chrome|safari] [--review]"
 disable-model-invocation: true
 allowed-tools: >-
   Bash(gh auth status:*), Bash(gh label list:*), Bash(gh label create:*),
@@ -35,7 +35,19 @@ allowed-tools: >-
 
 Scan $ARGUMENTS for real UI/frontend bugs. Ignore style nits, minor spacing,
 and cosmetic polish. Report only genuine defects.
-If $ARGUMENTS is empty, ask me which URL (and which pages/flows) to scan before starting.
+
+## Mode
+
+- **Unattended (default)**: don't ask me anything. Scan, file every confirmed
+  bug that isn't a duplicate, then report. Where the steps below would need
+  me (a login, a form that does something real), skip that page or step and
+  list it in the report.
+- **Review (`--review` in $ARGUMENTS)**: ask before filing each issue, and ask
+  me about logins and risky forms as described below.
+
+If no URL was given, use the site URL the repo's CLAUDE.md or README names. If
+there isn't one, ask me in review mode; in an unattended run, stop and say a
+URL is needed.
 
 ## Pick a browser
 
@@ -70,8 +82,8 @@ If Playwright isn't available:
   > Google Chrome, leave out `--browser chrome` and run
   > `npx playwright install chromium` once.
 
-- **Neither is available**: stop. Tell me which of the three you tried and why
-  each failed, give me the same install instructions, and ask me to install
+- **None is available**: stop. Tell me which of the three you tried and why
+  each failed, give me the same install instructions, and tell me to install
   Playwright and rerun the scan. Don't install it yourself.
 
 Read `browsers.md` in this skill's folder for the tool names for each step and
@@ -81,7 +93,8 @@ for each backend's limits.
 
 - `gh auth status` fails
 - none of the three browsers is available (see "Pick a browser" for what to say)
-- the site needs a login and I decline to log in when asked (see Logins)
+- review mode only: the site needs a login and I decline to log in when asked
+  (see Logins)
 
 ## Logins
 
@@ -94,7 +107,10 @@ or screenshot, don't repeat it anywhere.
 When a page needs a login (login form, basic auth prompt, or a redirect to
 sign in):
 
-- **Chrome or Safari**: hand the login to me. Leave the tab on the login page,
+- **Unattended run**: I'm not there to log in. If Chrome or Safari already has
+  a session for the site, use that browser for those pages. Otherwise skip
+  them and list them in the report as "needs a login, run with --review".
+- **Chrome or Safari, review mode**: hand the login to me. Leave the tab on the login page,
   then ask with AskUserQuestion, telling me which browser and tab to use.
   Options: **Logged in, continue** (reload the page and carry on; if it's
   still the login page, ask once more) and **Skip pages that need a login**
@@ -141,8 +157,9 @@ account than the one I'm already using.
    For each page, repeat the console/network check.
 3. If I gave specific flows, prioritize those.
 4. Don't submit forms that send email, take payment, or create real records on a
-   production site without asking me first. In Chrome or Safari you're acting
-   as me, logged in as me.
+   production site. In review mode, ask me first; in an unattended run, never
+   submit them, and list them in the report as not tested. In Chrome or Safari
+   you're acting as me, logged in as me.
 5. Dark mode: turn it on (or use the fallback in browsers.md), then revisit the
    home page and the main pages you covered. Look for unreadable text, invisible
    icons and borders, and hard-coded white backgrounds. Switch back to light after.
@@ -156,16 +173,16 @@ account than the one I'm already using.
 ## Filing
 
 Follow `filing.md` in the `bbq-find-bugs` skill folder (installed next to this
-one, e.g. `../bbq-find-bugs/filing.md`), with the extra label `ui` so the fix
-skills know to check the fix in a browser. Titles and the Summary block follow
+one, e.g. `../bbq-find-bugs/filing.md`) for this run's mode, with the extra
+label `ui` so the fix skills know to check the fix in a browser. Titles and the Summary block follow
 filing.md; use the page or flow as the area when no product area fits better
 (e.g. "Checkout: ...", "Mobile: ..."). After the Summary, the issue body
 contains:
 - the page URL, and the viewport and color scheme if they matter
 - which browser it was found in (Chromium via Playwright, Chrome, or Safari)
 - reproduction steps (what I click, what breaks)
-- observed vs. expected
+- observed vs. expected, exact enough to test against
 - any console/network evidence you captured
 
-At the end, also say which browser you used and any pass you couldn't do
-fully (dark mode, phone width).
+At the end, also say which browser you used, any pass you couldn't do fully
+(dark mode, phone width), and the pages and forms you skipped and why.

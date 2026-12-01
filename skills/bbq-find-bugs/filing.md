@@ -2,7 +2,8 @@
 
 Shared by bbq-find-bugs and bbq-find-ui-bugs. It lives in the bbq-find-bugs
 skill folder; the skills install side by side, so bbq-find-ui-bugs reads it from
-`../bbq-find-bugs/filing.md`. The calling skill says what goes in the issue body.
+`../bbq-find-bugs/filing.md`. The calling skill says what goes in the issue body
+and whether this is an unattended run (the default) or a review run (`--review`).
 
 ## Once per run, before the first issue
 
@@ -61,21 +62,23 @@ for some users; **low** is cosmetic, minor, or only seen in a rare case.
 
 1. Search for duplicates with `gh issue list --state all --search "<keywords>"`.
    Try two or three keyword sets (the symptom, the file or page, the component).
-   If a near-match exists, say so in the next step.
-2. Ask with AskUserQuestion, one bug per question. Make the question stand on
-   its own, since the dialog may be all I can see: the exact title it will be
-   filed with, the Summary paragraph, severity, where it is, and any
-   near-match issue numbers. Options:
-   - **File it**: file as described
-   - **Skip**: move on to the next bug
-   - **Edit first**: ask me what to change, then ask again
-3. On **File it**, run `gh issue create --label bug,agent-found --title "<title>"`
+2. Decide whether to file it.
+   - **Unattended run**: don't ask. If an open issue, or one closed in the
+     last 30 days, already describes the same bug, don't file; note it as
+     `duplicate of #<n>`. Otherwise file it.
+   - **Review run**: ask with AskUserQuestion, one bug per question. Make the
+     question stand on its own, since the dialog may be all I can see: the
+     exact title it will be filed with, the Summary paragraph, severity, where
+     it is, and any near-match issue numbers. Options:
+     - **File it**: file as described
+     - **Skip**: move on to the next bug
+     - **Edit first**: ask me what to change, then ask again
+
+     One at a time. Wait for my answer before each one. Do not batch.
+3. To file, run `gh issue create --label bug,agent-found --title "<title>"`
    (plus any extra label the calling skill names, e.g. `--label bug,agent-found,ui`)
    with the body passed through `--body-file -` and a quoted heredoc so
    backticks and `$` survive. Show me the issue URL it prints.
-4. On **Skip**, move on.
-
-One at a time. Wait for my answer before each one. Do not batch.
 
 At the end, list what was filed (number, severity and title) and what was
-skipped.
+skipped, with the reason (duplicate of which issue, or my choice).
