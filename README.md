@@ -146,9 +146,53 @@ Install all six together. They share files (`bbq-find-bugs/filing.md`,
 `bbq-find-ui-bugs/verify-ui-fix.md`), `/bbq` reads the other skills' folders,
 and they expect to sit next to each other.
 
-Upgrading from a version that had `bbq-fix-all-bugs`: that skill is now the
-default mode of `bbq-fix-bugs`. Delete its old folder from your skills
-directory.
+### Upgrading from an earlier version
+
+If you installed Bug BBQ before `/bbq` existed, read this first.
+
+**The default changed.** Earlier versions asked before every write. Now every
+skill runs unattended unless you add `--review`. A bare `/bbq-review-fix-prs`
+merges and deploys every fix PR that passes the gate, and `/bbq-find-bugs`
+files issues without asking. To keep working the way you did before:
+
+| You used to type        | Now type                         |
+| ----------------------- | -------------------------------- |
+| `/bbq-find-bugs`        | `/bbq-find-bugs --review`        |
+| `/bbq-find-ui-bugs`     | `/bbq-find-ui-bugs --review`     |
+| `/bbq-fix-bugs`         | `/bbq-fix-bugs --review`         |
+| `/bbq-fix-all-bugs`     | `/bbq-fix-bugs`                  |
+| `/bbq-review-fix-prs`   | `/bbq-review-fix-prs --review`   |
+| `/bbq-convert-to-jira`  | `/bbq-convert-to-jira --review`  |
+
+**Update all six skills, and remove `bbq-fix-all-bugs`.** It's gone; its job
+is now the default mode of `/bbq-fix-bugs`.
+
+- Skills CLI: `npx skills update` updates the existing skills but doesn't
+  install the new `/bbq`. Run the install command above again instead, then
+  remove the old skill:
+
+  ```bash
+  npx skills add jasonstubblefield/bugbbq -g -y -s '*' -a claude-code -a codex
+  npx skills remove bbq-fix-all-bugs -g -y
+  ```
+
+- Copied by hand: copy again with `bbq*`, not `bbq-*` (the old pattern misses
+  the new `bbq` folder), and delete the old skill:
+
+  ```bash
+  rm -rf ~/.claude/skills/bbq-fix-all-bugs ~/.codex/skills/bbq-fix-all-bugs
+  ```
+
+- Symlinked: `git pull`, add a link for the new `skills/bbq` folder, and
+  delete the `bbq-fix-all-bugs` link, which now points nowhere.
+
+`/bbq` and `/bbq-review-fix-prs` stop and tell you if they find skills left
+over from the earlier version next to them.
+
+**Work already on GitHub carries over.** Labels, branch names and the
+`Fixes #<n>` PR format are unchanged. Draft PRs opened by `/bbq-fix-all-bugs`
+are picked up by `/bbq-review-fix-prs`, which runs the new proof check on
+them before it merges anything.
 
 ### Uninstall
 

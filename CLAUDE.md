@@ -37,6 +37,7 @@ A string that looks local to one skill is usually matched by another. When chang
 - **Proof lines**: the PR body's `Proof:` block (written by the fixer) and the `Proof check: tamper .., red .., held-out .., suite ..` PR comment (written by the gate). Format defined in `proof.md`; the unattended gate in `bbq-review-fix-prs` keys on the words `failed`, `not confirmed` and `skipped`.
 - **Attempt memory**: failed unattended fixes comment `Bug BBQ attempt: ...` on the issue; `bbq-fix-bugs` counts those comments and applies `needs-human` at three. `bbq`'s stop condition ignores `needs-human` issues.
 - **UI check line**: `UI check (<browser>): verified | still broken | couldn't check`, or `UI check: not done yet (parallel run)` from unattended `bbq-fix-bugs`. `bbq-review-fix-prs` reads this to decide whether to run the browser check.
+- **Version check**: `bbq` treats a stage `SKILL.md` without a `## Mode` heading as left over from the pre-unattended version and stops; `bbq-review-fix-prs` stops if `bbq-fix-bugs/proof.md` is missing. Renaming that heading or moving `proof.md` trips these checks. The README's "Upgrading from an earlier version" section is what they point users to.
 - **Issue format**: title `<Area>: <plain-words symptom>`, body opening with the Summary block (Severity, How often, Found by). Defined once in `filing.md`.
 
 ## Shared files

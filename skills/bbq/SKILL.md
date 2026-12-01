@@ -58,6 +58,14 @@ The stage skills are installed next to this one. For each stage, read that
 skill's `SKILL.md` (e.g. `../bbq-find-bugs/SKILL.md`) and follow it in full,
 including the files it points to. Don't work from memory of what a stage does.
 
+Before starting, check that the four stage skills (`bbq-find-bugs`,
+`bbq-find-ui-bugs`, `bbq-fix-bugs`, `bbq-review-fix-prs`) are all there and
+each `SKILL.md` has a `## Mode` section. If one is missing or has no `## Mode`
+section, it's from an older Bug BBQ that asks before every step and doesn't
+know this loop. Stop before doing anything and tell me which ones, and that
+all six skills need updating together (the README's "Upgrading from an
+earlier version" says how).
+
 - **Unattended (default)**: run every stage in its unattended mode. Don't ask
   me anything between stages. When a stage's instructions say to stop (no
   browser, nothing to fix), that ends the stage, not the run: note it and go

@@ -454,4 +454,10 @@ Edit the `SKILL.md` files; they're instructions, not code. Common changes:
   in an earlier version; update the skills.
 - **`/bbq-fix-all-bugs` is gone.** It's now what `/bbq-fix-bugs` does by
   default. Delete the old `bbq-fix-all-bugs` folder from your skills
-  directory.
+  directory. See "Upgrading from an earlier version" in the README, which
+  also covers the switch to unattended by default.
+- **`/bbq` or `/bbq-review-fix-prs` stops right away about an older Bug
+  BBQ.** Some of the six skills were updated and some weren't (a sibling
+  `SKILL.md` has no `## Mode` section, or `bbq-fix-bugs/proof.md` is
+  missing). Update all six together as the README's upgrade section
+  describes.

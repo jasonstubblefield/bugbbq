@@ -66,6 +66,9 @@ Steps 1 to 4 are the same in both modes.
 3. Check the proof: run "For the merge gate" in `proof.md` in the
    `bbq-fix-bugs` skill folder (installed next to this one). Tamper check,
    red check, held-out check, full suite. Post its one-line result on the PR.
+   If that file isn't there, `bbq-fix-bugs` is from an older Bug BBQ: stop
+   before merging anything and tell me to update all six skills together
+   (the README's "Upgrading from an earlier version" says how).
 4. If it's a UI bug and the PR doesn't already say `UI check (...): verified`,
    check it in a browser following `verify-ui-fix.md` in the `bbq-find-ui-bugs`
    skill folder (installed next to this one), for this run's mode.
