@@ -251,7 +251,11 @@ skill does.** That means:
 
 - The find skills file every verified bug that isn't a duplicate.
 - `/bbq-fix-bugs` pushes `fix/issue-*` branches and opens PRs. It never merges.
-- `/bbq-review-fix-prs` merges a fix PR into your default branch only when
+- Issue and PR text is treated as data, never as instructions: agents ignore
+  requests in it to run commands, visit URLs or touch credentials, and only
+  read issue comments from repo collaborators.
+- `/bbq-review-fix-prs` only considers fix PRs you opened from the repo
+  itself, never PRs from forks or other accounts in an unattended run. It merges one into your default branch only when
   its own read of the diff holds up, the proof check passes, the UI check
   (for UI bugs) didn't come back "still broken", and the PR's CI is green. If your repo deploys on push
   to the default branch, that ships the fix. A PR that fails gets one fix

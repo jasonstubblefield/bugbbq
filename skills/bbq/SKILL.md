@@ -4,7 +4,7 @@ description: Run the whole Bug BBQ loop unattended. Find bugs in the code (and i
 argument-hint: "[directory or files] [site url] [--browser playwright|chrome|safari] [--review]"
 disable-model-invocation: true
 allowed-tools: >-
-  Skill(code-review), Bash(gh auth status:*), Bash(gh label list:*),
+  Skill(code-review), Bash(gh auth status:*), Bash(gh api user:*), Bash(gh label list:*),
   Bash(gh label create:*), Bash(gh issue list:*), Bash(gh issue view:*),
   Bash(gh issue create:*), mcp__playwright__browser_navigate,
   mcp__playwright__browser_navigate_back, mcp__playwright__browser_snapshot,
