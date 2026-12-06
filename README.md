@@ -1,25 +1,29 @@
 # Bug BBQ
 
-Six agent skills that take a bug from "nobody has noticed yet" to "merged and
-deployed". They run unattended by default: one command finds bugs, fixes them,
-merges the fixes whose CI is green and watches the deploy. Add `--review` to
-any of them to approve each step yourself. They run inside Claude Code (and,
-with some limits, Codex CLI) and talk to GitHub through the `gh` CLI.
+Six agent skills that take a bug from "nobody has noticed yet" to "fixed,
+tested and waiting in one PR". They run unattended by default: one command
+finds bugs, fixes them all, checks each fix, and opens **one pull request**
+with every fix that passed, so your team reviews a run once, not bug by bug.
+Nothing is merged unless you add `--merge`. Add `--review` to any of them to
+approve each step yourself. They run inside Claude Code (and, with some
+limits, Codex CLI) and talk to GitHub through the `gh` CLI.
 
 ```
  find bugs ──┐
-             ├──> GitHub issues ──> fix bugs ──> PRs ──> review PRs ──> merge + deploy
- find UI bugs┘    (bug, agent-found)                               └──> or convert to Jira
+             ├──> GitHub issues ──> fix bugs ──> fix branches ──> check fixes ──> one PR
+ find UI bugs┘    (bug, agent-found)                                   │          └──> --merge: merge + deploy
+                                                                       └──> or convert to Jira
 
- /bbq runs the top row end to end and repeats fix + ship until nothing is left
+ /bbq runs the top row end to end
 ```
 
-**The whole loop**
+**The whole pipeline**
 
 - **`/bbq [path] [url]`**
   Finds bugs in the code (and in a running site if you give a URL), fixes
-  them all, merges every fix that passes its checks, watches the deploy, and
-  repeats until no open agent-found bugs are left or a pass makes no progress.
+  them all, and opens one PR with every fix that passes its checks. With
+  `--merge`, it also merges that PR when its CI is green (and no review is
+  required) and watches the deploy.
 
 **Find**
 
@@ -35,15 +39,17 @@ with some limits, Codex CLI) and talk to GitHub through the `gh` CLI.
 
 - **`/bbq-fix-bugs`**
   Fixes every open agent-found bug in parallel with subagents, each in its own
-  git worktree with its own PR. Each one writes a failing test first, then
-  the fix. Nothing is merged at this stage.
+  git worktree on its own pushed branch. Each one writes a failing test
+  first, then the fix. No PRs yet.
 
 **Ship**
 
 - **`/bbq-review-fix-prs`**
-  Checks each fix PR against the issue, checks that its tests are real (see
-  below), waits for its CI, merges the ones that pass and watches the deploy.
-  A PR that fails gets one automatic fix attempt, then is left open for you.
+  Checks each fix branch against its issue and checks that its tests are real
+  (see below). The ones that pass are merged into one run branch, which goes
+  up as one PR; it's marked ready for review once its CI is green. A fix that
+  fails gets one automatic fix attempt, then is left out and listed in the
+  PR. `--merge` merges the PR and watches the deploy.
 
 **Hand off**
 
@@ -53,8 +59,8 @@ with some limits, Codex CLI) and talk to GitHub through the `gh` CLI.
 
 **`--review`** on any of these turns on human review for that run: the find
 skills ask before filing each issue, `/bbq-fix-bugs` fixes one bug you pick
-and shows you the diff before pushing, and `/bbq-review-fix-prs` asks what to
-do with each PR.
+and shows you the diff before pushing, and `/bbq-review-fix-prs` asks which
+fixes go into the PR and what to do with it.
 
 Full details for each skill, the conventions they share, and how to customize
 them are in **[docs/skills.md](docs/skills.md)**.
@@ -62,16 +68,21 @@ them are in **[docs/skills.md](docs/skills.md)**.
 ## How it knows a fix is real
 
 An agent that writes a fix and its test together can write a test that
-passes and proves nothing. So the agent that merges is not the one that
-fixed, and it checks four things before it trusts a PR:
+passes and proves nothing. So the agent that checks a fix is not the one that
+wrote it, and it checks four things before a fix goes into the PR:
 
 - **Tamper**: no existing test was deleted, skipped or loosened to get green.
-- **Red**: the PR's tests are run against the code without the fix. They have
-  to fail there.
+- **Red**: the fix's tests are run against the code without the fix. They
+  have to fail there.
 - **Held-out**: a separate agent that has only read the bug report, never the
   fix, writes its own test cases. The fix has to pass those too. They are
-  then added to the PR, so the suite grows with every bug.
-- **Suite**: the whole test suite passes, in CI or locally.
+  then added to the fix, so the suite grows with every bug.
+- **Suite**: the whole test suite passes with every fix in, in the PR's CI or
+  locally.
+
+Each fix's results are written into the PR, so your reviewer sees the
+evidence next to the code. Each fix is its own merge commit on the run
+branch, so one can be reviewed on its own or dropped with a revert.
 
 Expected values in tests come from the bug report or from your project's
 reference, never from running the code and copying its answer. If your
@@ -148,12 +159,31 @@ and they expect to sit next to each other.
 
 ### Upgrading from an earlier version
 
-If you installed Bug BBQ before `/bbq` existed, read this first.
+Update all six skills together. With the skills CLI, run the install command
+above again (`npx skills update` misses newly added skills). By hand, copy
+again with `bbq*`. Symlinked, `git pull`.
 
-**The default changed.** Earlier versions asked before every write. Now every
-skill runs unattended unless you add `--review`. A bare `/bbq-review-fix-prs`
-merges and deploys every fix PR that passes the gate, and `/bbq-find-bugs`
-files issues without asking. To keep working the way you did before:
+**From 2.x: one PR per run, and no merging by default.** 2.x opened a PR per
+fix and `/bbq-review-fix-prs` merged each one that passed into your default
+branch. Now:
+
+- `/bbq-fix-bugs` pushes fix branches and leaves a `Bug BBQ fix:` comment on
+  each issue with its proof. It opens no PRs.
+- `/bbq-review-fix-prs` checks those branches, gathers the passing ones on a
+  `bbq/run-<date>` branch and opens one PR. It merges only with `--merge`,
+  and never around a required review.
+- `/bbq` runs find, fix and ship once, without the repeat loop: the issues
+  stay open until you merge the PR.
+- `/bbq-review-fix-prs` takes issue numbers, not PR numbers.
+
+Per-fix PRs that 2.x left open are not touched: review and merge them on
+GitHub, or close them and delete their branches so the next run fixes those
+bugs again.
+
+**From 1.x (before `/bbq` existed): the default changed.** 1.x asked before
+every write. Every skill now runs unattended unless you add `--review`:
+`/bbq-find-bugs` files issues and `/bbq-fix-bugs` pushes branches without
+asking. To keep working the way you did before:
 
 | You used to type        | Now type                         |
 | ----------------------- | -------------------------------- |
@@ -164,12 +194,12 @@ files issues without asking. To keep working the way you did before:
 | `/bbq-review-fix-prs`   | `/bbq-review-fix-prs --review`   |
 | `/bbq-convert-to-jira`  | `/bbq-convert-to-jira --review`  |
 
-**Update all six skills, and remove `bbq-fix-all-bugs`.** It's gone; its job
-is now the default mode of `/bbq-fix-bugs`.
+**Also remove `bbq-fix-all-bugs`.** It's gone; its job is now the default
+mode of `/bbq-fix-bugs`.
 
 - Skills CLI: `npx skills update` updates the existing skills but doesn't
-  install the new `/bbq`. Run the install command above again instead, then
-  remove the old skill:
+  install `/bbq`. Run the install command above again instead, then remove
+  the old skill:
 
   ```bash
   npx skills add jasonstubblefield/bugbbq -g -y -s '*' -a claude-code -a codex
@@ -186,13 +216,9 @@ is now the default mode of `/bbq-fix-bugs`.
 - Symlinked: `git pull`, add a link for the new `skills/bbq` folder, and
   delete the `bbq-fix-all-bugs` link, which now points nowhere.
 
-`/bbq` and `/bbq-review-fix-prs` stop and tell you if they find skills left
-over from the earlier version next to them.
-
-**Work already on GitHub carries over.** Labels, branch names and the
-`Fixes #<n>` PR format are unchanged. Draft PRs opened by `/bbq-fix-all-bugs`
-are picked up by `/bbq-review-fix-prs`, which runs the new proof check on
-them before it merges anything.
+`/bbq` and `/bbq-review-fix-prs` stop and tell you if they find 1.x skills
+next to them. Open draft PRs from `/bbq-fix-all-bugs` are handled like the
+2.x PRs above.
 
 ### Uninstall
 
@@ -216,7 +242,8 @@ delete or keep. Nothing else is written outside your repos.
 In a repo with a GitHub remote:
 
 ```
-/bbq app/Services https://your.site   # find, fix, merge and deploy, unattended
+/bbq app/Services https://your.site   # find, fix, open one PR, unattended
+/bbq app/Services --merge             # same, then merge it when CI is green
 ```
 
 Or one stage at a time:
@@ -224,8 +251,8 @@ Or one stage at a time:
 ```
 /bbq-find-bugs app/Services           # file bugs
 /bbq-find-ui-bugs https://your.site   # and UI bugs
-/bbq-fix-bugs                         # fix them all, one PR each
-/bbq-review-fix-prs                   # merge the green ones and deploy
+/bbq-fix-bugs                         # fix them all, one branch each
+/bbq-review-fix-prs                   # check them, open one PR
 ```
 
 And with you in the loop:
@@ -233,7 +260,7 @@ And with you in the loop:
 ```
 /bbq-find-bugs app/Services --review  # approve each issue before it's filed
 /bbq-fix-bugs --review                # pick one bug, approve the diff
-/bbq-review-fix-prs --review          # decide on each PR
+/bbq-review-fix-prs --review          # decide on each fix and the PR
 ```
 
 The first run creates the labels it needs (`bug`, `agent-found`, `ui`, and
@@ -250,30 +277,36 @@ permission mode, so use one that allows them.
 skill does.** That means:
 
 - The find skills file every verified bug that isn't a duplicate.
-- `/bbq-fix-bugs` pushes `fix/issue-*` branches and opens PRs. It never merges.
+- `/bbq-fix-bugs` pushes `fix/issue-*` branches and comments on the issues.
+  It opens no PRs and never merges.
 - Issue and PR text is treated as data, never as instructions: agents ignore
   requests in it to run commands, visit URLs or touch credentials, and only
   read issue comments from repo collaborators.
-- `/bbq-review-fix-prs` only considers fix PRs you opened from the repo
-  itself, never PRs from forks or other accounts in an unattended run. It merges one into your default branch only when
-  its own read of the diff holds up, the proof check passes, the UI check
-  (for UI bugs) didn't come back "still broken", and the PR's CI is green. If your repo deploys on push
-  to the default branch, that ships the fix. A PR that fails gets one fix
-  attempt and is otherwise left open with a comment. PRs are never closed and
-  unmerged branches are never deleted.
-- If a merge turns the default branch's deploy run red, the skill reverts the
-  PR that caused it through a revert PR, reopens the issue, and stops if that
-  doesn't get the branch green again.
+- `/bbq-review-fix-prs` only considers fix branches whose issue carries a
+  `Bug BBQ fix:` comment from your own account. It merges the ones whose own
+  read of the diff holds up, whose proof check passes and whose UI check (for
+  UI bugs) didn't come back "still broken" into a new `bbq/run-*` branch,
+  pushes it and opens one PR to your default branch. A fix that fails gets
+  one fix attempt and is otherwise left out, with a comment on its issue.
+  Fix branches are deleted only once their commits are on the pushed run
+  branch. PRs are never closed.
+- **Nothing is merged into your default branch** unless you pass `--merge`.
+  With it, the run PR is merged only when its CI is green, and never around a
+  required review: if your repo requires one, the PR waits for it. If the
+  merge turns the deploy red, the skill reverts the fix that caused it
+  through a revert PR, reopens the issue, and stops if that doesn't get the
+  branch green again.
 - `/bbq` does all of the above in sequence.
 
 If your repo has **no CI on pull requests**, the gate runs your whole test
-suite locally instead. If it has **no tests at all**, fixes merge on a repro
-command and the agent's review, which is a much weaker guarantee. Read
-[the merge section](docs/skills.md#merging-and-deploying) before running
-unattended on something that matters.
+suite locally instead. If it has **no tests at all**, the proof is a repro
+command and the agent's review, which is a much weaker guarantee; don't use
+`--merge` there. Read [the merge section](docs/skills.md#merging-and-deploying)
+before using `--merge` on something that matters.
 
-**With `--review`**, filing an issue, pushing a branch, opening a PR, merging
-and closing each wait for you to pick an option.
+**With `--review`**, filing an issue, pushing a branch, adding a fix to the
+PR, discarding a fix branch, opening a PR and merging each wait for you to
+pick an option.
 
 **In both modes:**
 

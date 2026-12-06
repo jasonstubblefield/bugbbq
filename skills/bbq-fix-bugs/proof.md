@@ -43,17 +43,18 @@ says what the right answer is, the bug needs a product decision: report
    doesn't mention.
 4. **Leave existing tests alone.** Don't delete, skip, or loosen a test to get
    to green. The one exception: an existing test that asserted the buggy
-   behaviour. Change it, and say so in the PR body with the reason.
+   behaviour. Change it, and say so in the fix note with the reason.
 5. **Run the whole suite** if it finishes in a few minutes, otherwise the
    suites for the areas you touched.
 6. **No test setup for this code?** Don't invent a framework. Write the
    shortest command or script that shows the bug (a curl call, a CLI
    invocation, a one-off script), run it before and after, and put it in the
-   PR as the repro. UI bugs are proven by the browser check in
+   fix note as the repro. UI bugs are proven by the browser check in
    `bbq-find-ui-bugs/verify-ui-fix.md`; if the project already has browser
    tests, add one there too.
 
-Put this block in the PR body, after `Fixes #<number>`:
+Put this block in the fix note on the issue, after its `Bug BBQ fix:` line
+(or in the PR body after `Fixes #<number>`, for a one-fix PR):
 
 ```
 Proof: red before the fix, green after
@@ -67,35 +68,35 @@ If you couldn't write a failing test or repro at all, say
 
 ## For the merge gate
 
-Do these in order for each PR. They exist because the agent that wrote the fix
-also wrote its test, and can't be the one to judge it.
+Do these in order for each fix branch. They exist because the agent that
+wrote the fix also wrote its test, and can't be the one to judge it.
 
 ### 1. Tamper check
 
 Look at what the diff does to tests that existed before
-(`gh pr diff <pr>`, test files only). Deleted tests, added skip or ignore
+(`git diff origin/<default>...origin/<branch>`, test files only). Deleted tests, added skip or ignore
 markers, removed assertions, exact checks replaced by loose ones
 (`assertSame` to `assertNotNull`, a value to a type), widened tolerances and
-enlarged snapshots all fail this check, unless the PR says the old test
+enlarged snapshots all fail this check, unless the fix note says the old test
 asserted the bug and you agree after reading it.
 
 ### 2. Red check
 
-The PR's tests have to fail without the PR's fix.
+The branch's tests have to fail without its fix.
 
-1. `git worktree add --detach ../<repo-dir>-proof-<pr> origin/<default>`
+1. `git worktree add --detach ../<repo-dir>-proof-<n> origin/<default>`
    (the code without the fix), and install what the tests need there.
-2. Bring over only the PR's new and changed test files:
+2. Bring over only the branch's new and changed test files:
    `git restore --source origin/<branch> -- <test paths>`
 3. Run those tests.
-4. `git worktree remove --force ../<repo-dir>-proof-<pr>` when done.
+4. `git worktree remove --force ../<repo-dir>-proof-<n>` when done.
 
 - **Fails because of the bug**: red confirmed.
 - **Passes**: the tests don't detect the bug. This check fails.
 - **Can't run** (the tests need code that only exists in the fix): not
   confirmed. Say so, and lean on the held-out check.
 
-For a PR with a repro command instead of tests, run the command in that
+For a fix with a repro command instead of tests, run the command in that
 worktree and expect the buggy result. For a UI bug, the browser check stands
 in for this.
 
@@ -107,8 +108,8 @@ test and still lets the bug through.
 1. Start one subagent (Agent, `general-purpose`, `isolation: "worktree"`).
    If a Codex agent type is available in this session, use that instead: a
    different model doesn't share the fixer's blind spots. Give it the issue
-   title and body and the default branch, and nothing about the PR: not its
-   number, its branch or its diff. Its brief:
+   title and body and the default branch, and nothing about the fix: not its
+   branch, its fix note or its diff. Its brief:
 
    > Read this bug report: <title and body>. In this repo at
    > `origin/<default>`, write 3 to 5 test cases for the behaviour the
@@ -120,31 +121,33 @@ test and still lets the bug through.
    > other branches or pull requests. Reply with the test file path, its
    > full contents, and for each case the source of its expected value.
 
-2. Put that file into the PR's worktree and run it against the fix.
-3. Every case passes: the check passes. Commit the file to the PR branch
+2. Put that file into the fix branch's worktree and run it against the fix.
+3. Every case passes: the check passes. Commit the file to the fix branch
    (`Add held-out tests for #<number>`) and push, so the tests stay.
 4. A case fails: read it against the issue and the reference. If its
    expectation isn't supported by them, drop that case and say so. If it is
    supported, the fix is wrong or incomplete, and this check fails. Keep the
-   failing case: it goes to whoever fixes the PR next.
+   failing case: it goes to whoever fixes the branch next.
 
 Skip this check for UI bugs with no test suite to put the cases in, and for
-PRs whose proof is a repro command. Say that it was skipped.
+fixes whose proof is a repro command. Say that it was skipped.
 
 ### 4. Full suite
 
-If the repo runs its tests on pull requests, CI covers this. If it doesn't,
-run the project's whole test suite in the PR's worktree after
-`git merge origin/<default>`. Any failure fails the gate.
+This runs once per run, on the run branch with every passing fix merged in,
+not per fix: CI on the run PR if the repo runs tests on pull requests,
+otherwise the whole suite locally in the run worktree. Any failure is traced
+to the fix that caused it.
 
 ### The result
 
-Post one comment on the PR:
+One line per fix, which goes in the run PR's section for that fix (and in the
+`Bug BBQ gate: left out` comment on the issue if the fix is left out):
 
 ```
-Proof check: tamper <ok|failed>, red <confirmed|not confirmed|failed>, held-out <n passed of m|skipped>, suite <CI|passed locally|failed>
+Proof check: tamper <ok|failed>, red <confirmed|not confirmed|failed>, held-out <n passed of m|skipped>, suite <CI|passed locally|failed|pending>
 ```
 
-`failed` on any of the four means the PR doesn't pass. `red not confirmed`
+`failed` on any of the four means the fix doesn't pass. `red not confirmed`
 together with `held-out skipped` means nothing independent vouches for the
-fix: in an unattended run, leave the PR open for me.
+fix: in an unattended run, leave it out for me.

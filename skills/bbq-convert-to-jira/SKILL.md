@@ -32,7 +32,8 @@ Stop and tell me if `gh auth status` fails or the Atlassian tools aren't availab
    - **Unattended run**: all of them, or the issue numbers I gave, minus any
      with a fix in flight: a remote branch
      (`git ls-remote --heads origin 'fix/issue-*'`) or an open PR whose body
-     says `Fixes #<number>` (`gh pr list --state open --json number,body --limit 100`).
+     has a `Fixes #<number>` line (`gh pr list --state open --json number,body --limit 100`;
+     a Bug BBQ run PR has one per fix in it).
      List those as skipped; they're about to be fixed anyway.
    - **Review run**: ask. I'll answer with issue numbers, ranges or `all`
      (e.g. `12, 15-18`). If there are 4 or fewer, use AskUserQuestion with
