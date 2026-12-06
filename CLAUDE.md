@@ -12,11 +12,13 @@ To try a change, the skill has to be where the agent loads it from: copy or syml
 
 ```
 bbq-find-bugs ─────┐
-                   ├─> GitHub issues ─> bbq-fix-bugs ─> PRs ─> bbq-review-fix-prs ─> merge + deploy
-bbq-find-ui-bugs ──┘   (bug, agent-found)                                        └─> or bbq-convert-to-jira
+                   ├─> GitHub issues ─> bbq-fix-bugs ─> fix branches ─> bbq-review-fix-prs ─> one run PR ─> (--merge) merge + deploy
+bbq-find-ui-bugs ──┘   (bug, agent-found)                + fix notes                                 └─> or bbq-convert-to-jira
 
-bbq: runs find once, then fix + ship in a loop until no agent-found bugs are left or a pass makes no progress
+bbq: runs find, fix and ship once each
 ```
+
+One run produces one PR. This is deliberate: on team repos every PR needs a human review, so a PR per fix multiplies review work, and an unattended merge per fix can't pass required reviews anyway. Don't reintroduce per-fix PRs in the unattended path.
 
 The stage skills never call each other. They hand off through GitHub state, so the conventions below are the real interface between them. `bbq` is the one orchestrator: it reads the sibling `SKILL.md` files by relative path and follows them (it can't use the Skill tool, since every skill has `disable-model-invocation: true`).
 
@@ -24,19 +26,20 @@ The stage skills never call each other. They hand off through GitHub state, so t
 
 Every skill runs unattended by default and takes `--review` to put a human back in the loop. Each `SKILL.md` has a `## Mode` section defining both, and the shared files (`filing.md`, `verify-ui-fix.md`, `browsers.md`) branch on "unattended run" vs "review run". When adding a step that needs a decision, write both branches: what the review run asks, and what the unattended run does instead (skip the item and list it in the report; never guess, never block).
 
-Unattended invariants, promised in the README: never close a PR, never delete an unmerged branch, never merge with red or pending PR CI, never handle credentials, never submit forms with real side effects. The unattended merge gate lives in "The unattended gate" in `bbq-review-fix-prs/SKILL.md` (own read of the diff, proof check, UI check, green PR CI, one fix attempt). The design principle behind it: the agent that wrote a fix never judges its own test, so independence comes from the gate (and from Codex for held-out cases when available), not from adding more commands. Keep the user-facing flow at find, fix, ship. The review-mode "Merge and deploy" deliberately does not wait for PR CI.
+Unattended invariants, promised in the README: never merge into the default branch without `--merge`, never merge around a required review (no `--admin`, no `--auto`), never merge with red or pending PR CI, never close a PR, never delete a fix branch whose commits aren't on a pushed run branch, never handle credentials, never submit forms with real side effects. The gate that decides which fixes go on the run branch lives in "The unattended gate" in `bbq-review-fix-prs/SKILL.md` (own read of the diff, proof check, UI check, clean merge, one fix attempt); the run PR's CI is checked once for the whole run. The design principle behind it: the agent that wrote a fix never judges its own test, so independence comes from the gate (and from Codex for held-out cases when available), not from adding more commands. Keep the user-facing flow at find, fix, ship.
 
 ## Shared contract (change these in every place at once)
 
 A string that looks local to one skill is usually matched by another. When changing one, grep `skills/`, `docs/skills.md` and `README.md` for it.
 
-- **Labels**: `bug` + `agent-found` (plus `ui` for UI bugs). Created in `bbq-find-bugs/filing.md`; filtered on in the `gh issue list` lines of the fix skills and `bbq-convert-to-jira`. Unattended `bbq-fix-bugs` and the `bbq` loop require both labels, `bbq-fix-bugs --review` lists all `bug` issues, `bbq-convert-to-jira` takes any `agent-found` (including `enhancement`).
-- **Branch name**: `fix/issue-<number>-<short-slug>`. It appears in the skill bodies, in the "work in flight" detection (remote branch, open PR, local worktree), in how `bbq-review-fix-prs` selects PRs, and in the `allowed-tools` frontmatter patterns (`Bash(git push -u origin fix/issue-:*)` and similar). Renaming it without updating `allowed-tools` breaks permissions silently.
-- **Worktree path**: `../<repo-dir>-issue-<number>`, also used for in-flight detection.
-- **PR body**: starts with `Fixes #<number>`. This is how PRs are matched back to issues and how merging closes them.
-- **Proof lines**: the PR body's `Proof:` block (written by the fixer) and the `Proof check: tamper .., red .., held-out .., suite ..` PR comment (written by the gate). Format defined in `proof.md`; the unattended gate in `bbq-review-fix-prs` keys on the words `failed`, `not confirmed` and `skipped`.
-- **Attempt memory**: failed unattended fixes comment `Bug BBQ attempt: ...` on the issue; `bbq-fix-bugs` counts those comments and applies `needs-human` at three. `bbq`'s stop condition ignores `needs-human` issues.
-- **UI check line**: `UI check (<browser>): verified | still broken | couldn't check`, or `UI check: not done yet (parallel run)` from unattended `bbq-fix-bugs`. `bbq-review-fix-prs` reads this to decide whether to run the browser check.
+- **Labels**: `bug` + `agent-found` (plus `ui` for UI bugs). Created in `bbq-find-bugs/filing.md`; filtered on in the `gh issue list` lines of the fix skills and `bbq-convert-to-jira`. Unattended `bbq-fix-bugs` and `bbq` require both labels, `bbq-fix-bugs --review` lists all `bug` issues, `bbq-convert-to-jira` takes any `agent-found` (including `enhancement`).
+- **Branch names**: fix branches `fix/issue-<number>-<short-slug>`, run branches `bbq/run-<YYYYMMDD-HHMM>`, revert branches `bbq/revert-<stamp>`. They appear in the skill bodies, in the "work in flight" detection (remote branch, open PR, local worktree), in how `bbq-review-fix-prs` selects fix branches, and in the `allowed-tools` frontmatter patterns (`Bash(git push -u origin fix/issue-:*)`, `Bash(git push -u origin bbq/:*)` and similar). Renaming one without updating `allowed-tools` breaks permissions silently.
+- **Worktree paths**: `../<repo-dir>-issue-<number>` (also used for in-flight detection) and `../<repo-dir>-bbq-run-<stamp>`.
+- **Fix note**: an issue comment whose first line is `Bug BBQ fix: <branch>`, followed by the `Proof:` block, what changed and (UI bugs) the UI check line. Written by `bbq-fix-bugs` when it pushes; it's how `bbq-review-fix-prs` finds fix branches and their proof, and only notes by the running account count.
+- **Run PR body**: one `Fixes #<number>` line per fix, first. This is how in-flight detection (`bbq-fix-bugs`, `bbq-convert-to-jira`, `bbq-review-fix-prs`) matches issues to an open PR, and how merging closes them. A one-fix PR from `bbq-fix-bugs --review` has the same single line.
+- **Proof lines**: the fix note's `Proof:` block (written by the fixer) and the `Proof check: tamper .., red .., held-out .., suite ..` line (written by the gate into the run PR, or into the `Bug BBQ gate: left out` issue comment). Format defined in `proof.md`; the unattended gate keys on the words `failed`, `not confirmed` and `skipped`.
+- **Attempt memory**: failed unattended fixes comment `Bug BBQ attempt: ...` on the issue; `bbq-fix-bugs` counts those comments and applies `needs-human` at three. Gate rejections comment `Bug BBQ gate: left out ...` instead; they keep the branch and aren't attempts, and `bbq-review-fix-prs` skips a branch whose newest commit is older than that comment.
+- **UI check line**: `UI check (<browser>): verified | still broken | couldn't check`, or `UI check: not done yet (parallel run)` from unattended `bbq-fix-bugs`. `bbq-review-fix-prs` reads it from the fix note to decide whether to run the browser check.
 - **Version check**: `bbq` treats a stage `SKILL.md` without a `## Mode` heading as left over from the pre-unattended version and stops; `bbq-review-fix-prs` stops if `bbq-fix-bugs/proof.md` is missing. Renaming that heading or moving `proof.md` trips these checks. The README's "Upgrading from an earlier version" section is what they point users to.
 - **Issue format**: title `<Area>: <plain-words symptom>`, body opening with the Summary block (Severity, How often, Found by). Defined once in `filing.md`.
 

@@ -1,7 +1,7 @@
 ---
 name: bbq
-description: Run the whole Bug BBQ loop unattended. Find bugs in the code (and in a running site if I give a URL), fix them all, merge the fixes whose CI is green, watch the deploy, and repeat until no open agent-found bugs are left. --review runs each stage with my approval
-argument-hint: "[directory or files] [site url] [--browser playwright|chrome|safari] [--review]"
+description: Run the whole Bug BBQ pipeline unattended. Find bugs in the code (and in a running site if I give a URL), fix them all, and open one PR with every fix that passes its checks. --merge also merges it when CI is green and watches the deploy; --review runs each stage with my approval
+argument-hint: "[directory or files] [site url] [--browser playwright|chrome|safari] [--merge] [--review]"
 disable-model-invocation: true
 allowed-tools: >-
   Skill(code-review), Bash(gh auth status:*), Bash(gh api user:*), Bash(gh label list:*),
@@ -39,16 +39,18 @@ allowed-tools: >-
   Bash(git push origin --delete fix/issue-:*), Bash(gh pr create:*),
   Bash(gh pr merge:*), Bash(gh pr checks:*), Bash(gh run list:*), Bash(gh run view:*),
   Bash(gh run watch:*), Bash(gh pr view:*), Bash(gh pr diff:*), Bash(gh pr ready:*),
-  Bash(gh pr close:*), Bash(gh pr comment:*), Bash(gh pr update-branch:*),
+  Bash(gh pr edit:*), Bash(gh pr comment:*), Bash(gh pr update-branch:*),
   Bash(gh issue reopen:*), Bash(git push origin fix/issue-:*),
-  Bash(git branch -D fix/issue-:*), Bash(git merge:*), Bash(git revert:*),
-  Bash(git restore:*)
+  Bash(git push origin bbq/:*), Bash(git push -u origin bbq/:*),
+  Bash(git branch -D fix/issue-:*), Bash(git branch -D bbq/:*), Bash(git merge:*),
+  Bash(git revert:*), Bash(git restore:*), Bash(date:*)
 ---
 
-Run every Bug BBQ stage in order, then keep fixing and shipping until the work
-is done. Invoking this skill is my go-ahead for everything the stage skills do
-in their unattended mode: filing issues, pushing branches, opening PRs, and
-merging and deploying the fixes that pass the gate.
+Run every Bug BBQ stage in order: find, fix, then gather every fix that
+passes its checks into one PR. Invoking this skill is my go-ahead for
+everything the stage skills do in their unattended mode: filing issues,
+pushing branches, commenting on issues and opening that one PR. It merges the
+PR only if I pass `--merge`.
 
 If `gh` isn't authenticated (`gh auth status` fails), stop and tell me.
 
@@ -62,7 +64,7 @@ Before starting, check that the four stage skills (`bbq-find-bugs`,
 `bbq-find-ui-bugs`, `bbq-fix-bugs`, `bbq-review-fix-prs`) are all there and
 each `SKILL.md` has a `## Mode` section. If one is missing or has no `## Mode`
 section, it's from an older Bug BBQ that asks before every step and doesn't
-know this loop. Stop before doing anything and tell me which ones, and that
+know this pipeline. Stop before doing anything and tell me which ones, and that
 all six skills need updating together (the README's "Upgrading from an
 earlier version" says how).
 
@@ -71,10 +73,11 @@ earlier version" says how).
   browser, nothing to fix), that ends the stage, not the run: note it and go
   on to the next one.
 - **Review (`--review` in $ARGUMENTS)**: run every stage in its review mode,
-  so I approve each issue, fix and merge.
+  so I approve each issue, each fix and what happens to the PR.
 
 From $ARGUMENTS: anything that starts with `http://` or `https://` is the site
-URL, `--browser <name>` goes to the UI scan, and the rest is the code target.
+URL, `--browser <name>` goes to the UI scan, `--merge` goes to the ship stage,
+and the rest is the code target.
 
 Skip each stage's own final report and worktree cleanup questions; keep its
 results for the one report at the end.
@@ -85,44 +88,34 @@ results for the one report at the end.
    given).
 2. UI: only if I gave a site URL, follow `bbq-find-ui-bugs` on it.
 
-This runs once per invocation. Bugs filed here are picked up below along with
-any that were already open.
+Bugs filed here are picked up below along with any that were already open.
 
-## 2. Fix and ship, until nothing is left
+## 2. Fix
 
-Repeat:
+Follow `bbq-fix-bugs`. It takes every open `bug` + `agent-found` issue with no
+work in flight and tries left, and pushes a fix branch for each one it fixes.
 
-1. Follow `bbq-fix-bugs`. It takes every open `bug` + `agent-found` issue with
-   no work in flight and tries left.
-2. Follow `bbq-review-fix-prs`. It also picks up fix PRs left open by earlier
-   runs.
-3. Count what this pass did: issues that got a PR, and PRs that were merged.
+## 3. Ship
 
-Stop repeating when either is true:
+Follow `bbq-review-fix-prs`, with `--merge` if I gave it. It checks the fix
+branches from step 2, plus any pushed by earlier runs that haven't been
+shipped, and opens one PR for the whole run.
 
-- no open `bug` + `agent-found` issues are left, other than ones labeled
-  `needs-human`, or
-- the pass made no progress: nothing new got a PR and nothing was merged.
-  What's left needs me.
+Each stage runs once. Issues whose fix was skipped or failed get another try
+the next time /bbq runs; fixes the gate left out keep their branch and wait
+for me (`/bbq-review-fix-prs <number> --review`).
 
-Also stop at once if the ship stage reports that the default branch is still
-red after its revert. Don't start another pass on a broken default branch.
-
-Don't retry an issue whose fix subagent already reported `skipped` or `failed`
-in this run, or whose fix was reverted in this run. Running /bbq again later
-gives them a fresh try.
-
-## 3. Report
+## 4. Report
 
 One report for the whole run:
 
 - **Found**: issues filed (number, severity, title), duplicates skipped, pages
   or forms the UI scan skipped and why
-- **Fixed and shipped**: a table of issue, PR, outcome (merged / left open and
-  why / reverted / skipped / failed), proof check, UI check result
-- **Deploy**: the result of the last deploy run on the default branch
-- **Needs me**: everything still open, `needs-human` issues first, with the
-  command to pick it up
-  (`/bbq-fix-bugs <number> --review`, `/bbq-review-fix-prs <pr> --review`)
-- how many passes ran and why the loop stopped
+- **The PR**: its link and state (ready for review, draft with CI pending or
+  red, merged), then a table of issue, outcome (in the PR / left out and why /
+  skipped / failed / reverted), proof check, UI check result
+- **Deploy**: only with `--merge`, the result of the deploy run
+- **Needs me**: the PR to review, then everything still open, `needs-human`
+  issues first, with the command to pick it up
+  (`/bbq-fix-bugs <number> --review`, `/bbq-review-fix-prs <number> --review`)
 - leftover worktrees from `git worktree list`

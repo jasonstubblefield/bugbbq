@@ -50,6 +50,8 @@ review run, ask me to log in in the Chrome or Safari tab; in an unattended run,
 use a browser that already has a session or report "couldn't check". Never
 look up or fill in a password yourself.
 
-Put the result in the PR body or a PR comment: `UI check (<browser>): <result>`.
+Record the result as `UI check (<browser>): <result>`: in the fix note on the
+issue when you're the fixer, or in the run PR's section for that fix when
+you're the gate.
 
 Stop any dev server you started and close the tabs you opened.
