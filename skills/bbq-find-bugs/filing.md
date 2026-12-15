@@ -1,21 +1,19 @@
-# Filing a bug as a GitHub issue
+# Filing a bug
 
 Shared by bbq-find-bugs and bbq-find-ui-bugs. It lives in the bbq-find-bugs
 skill folder; the skills install side by side, so bbq-find-ui-bugs reads it from
-`../bbq-find-bugs/filing.md`. The calling skill says what goes in the issue body
-and whether this is an unattended run (the default) or a review run (`--review`).
+`../bbq-find-bugs/filing.md`. The calling skill says what goes in the bug's
+body, whether this is an unattended run (the default) or a review run
+(`--review`), and the mode it chose (GitHub or local, see "Choose the mode" in
+`../bbq-fix-bugs/tracker.md`). Every step that touches the tracker names an
+operation from tracker.md; do its form for this run's mode.
 
-## Once per run, before the first issue
+## Once per run, before the first bug
 
-1. Run `gh auth status`. If it fails, stop and tell me.
-2. Make sure every label you'll use exists, or `gh issue create` will fail:
-   `gh label list --limit 200 --json name -q '.[].name'`
-   - missing `bug`: `gh label create bug --color d73a4a --description "Something isn't working"`
-   - missing `agent-found`: `gh label create agent-found --color 5319e7 --description "Found by an agent scan"`
-   - missing `ui` (bbq-find-ui-bugs only): `gh label create ui --color 1d76db --description "User interface bug"`
-
-3. Look at how open issues are titled (`gh issue list --state open --limit 50
-   --json title -q '.[].title'`) and reuse the area names already in use.
+1. Do `Prepare labels` (tracker.md) for every label you'll use: `bug`,
+   `agent-found`, and `ui` for bbq-find-ui-bugs.
+2. Look at how open bugs are titled (the titles-only form of
+   `List open bugs` in tracker.md) and reuse the area names already in use.
 
 ## Title and summary
 
@@ -60,25 +58,25 @@ for some users; **low** is cosmetic, minor, or only seen in a rare case.
 
 ## For each bug
 
-1. Search for duplicates with `gh issue list --state all --search "<keywords>"`.
-   Try two or three keyword sets (the symptom, the file or page, the component).
+1. Search for duplicates (`Find duplicates` in tracker.md). Try two or three
+   keyword sets (the symptom, the file or page, the component).
 2. Decide whether to file it.
-   - **Unattended run**: don't ask. If an open issue, or one closed in the
-     last 30 days, already describes the same bug, don't file; note it as
+   - **Unattended run**: don't ask. If a bug that `Find duplicates` counts
+     already describes the same bug, don't file; note it as
      `duplicate of #<n>`. Otherwise file it.
    - **Review run**: ask with AskUserQuestion, one bug per question. Make the
      question stand on its own, since the dialog may be all I can see: the
      exact title it will be filed with, the Summary paragraph, severity, where
-     it is, and any near-match issue numbers. Options:
+     it is, and any near-match bug numbers. Options:
      - **File it**: file as described
      - **Skip**: move on to the next bug
      - **Edit first**: ask me what to change, then ask again
 
      One at a time. Wait for my answer before each one. Do not batch.
-3. To file, run `gh issue create --label bug,agent-found --title "<title>"`
-   (plus any extra label the calling skill names, e.g. `--label bug,agent-found,ui`)
-   with the body passed through `--body-file -` and a quoted heredoc so
-   backticks and `$` survive. Show me the issue URL it prints.
+3. To file, do `File a bug` (tracker.md) with labels `bug,agent-found`, plus
+   any extra label the calling skill names (e.g. `bug,agent-found,ui`). In
+   GitHub mode, show me the issue URL it prints; in local mode, the file
+   path. Local bugs are committed together once every bug is decided.
 
 At the end, list what was filed (number, severity and title) and what was
 skipped, with the reason (duplicate of which issue, or my choice).

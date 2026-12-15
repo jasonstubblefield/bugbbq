@@ -1,7 +1,7 @@
 ---
 name: bbq
-description: Run the whole Bug BBQ pipeline unattended. Find bugs in the code (and in a running site if I give a URL), fix them all, and open one PR with every fix that passes its checks. --merge also merges it when CI is green and watches the deploy; --review runs each stage with my approval
-argument-hint: "[directory or files] [site url] [--browser playwright|chrome|safari] [--merge] [--review]"
+description: Run the whole Bug BBQ pipeline unattended. Find bugs in the code (and in a running site if I give a URL), fix them all, and open one PR with every fix that passes its checks, or keep them on one local branch when the repo has no GitHub repo yet. --merge also merges it when it's green; --review runs each stage with my approval
+argument-hint: "[directory or files] [site url] [--browser playwright|chrome|safari] [--merge] [--review] [--local|--github]"
 disable-model-invocation: true
 allowed-tools: >-
   Skill(code-review), Bash(gh auth status:*), Bash(gh api user:*), Bash(gh label list:*),
@@ -43,16 +43,19 @@ allowed-tools: >-
   Bash(gh issue reopen:*), Bash(git push origin fix/issue-:*),
   Bash(git push origin bbq/:*), Bash(git push -u origin bbq/:*),
   Bash(git branch -D fix/issue-:*), Bash(git branch -D bbq/:*), Bash(git merge:*),
-  Bash(git revert:*), Bash(git restore:*), Bash(date:*)
+  Bash(git revert:*), Bash(git restore:*), Bash(date:*),
+  Read, Write(./.bbq/**), Edit(./.bbq/**), Write(../*-bbq-run-*/.bbq/**),
+  Edit(../*-bbq-run-*/.bbq/**), Bash(git remote:*), Bash(git show:*),
+  Bash(git merge-base:*), Bash(git checkout -b fix/issue-:*)
 ---
 
 Run every Bug BBQ stage in order: find, fix, then gather every fix that
-passes its checks into one PR. Invoking this skill is my go-ahead for
-everything the stage skills do in their unattended mode: filing issues,
-pushing branches, commenting on issues and opening that one PR. It merges the
-PR only if I pass `--merge`.
-
-If `gh` isn't authenticated (`gh auth status` fails), stop and tell me.
+passes its checks into one PR (GitHub mode) or one local run branch (local
+mode). Invoking this skill is my go-ahead for everything the stage skills do
+in their unattended mode: in GitHub mode filing issues, pushing branches,
+commenting on issues and opening that one PR; in local mode filing bugs and
+notes in `.bbq/` and committing fix and run branches locally, with nothing
+pushed. It merges the run only if I pass `--merge`.
 
 ## How the stages run
 
@@ -64,9 +67,18 @@ Before starting, check that the four stage skills (`bbq-find-bugs`,
 `bbq-find-ui-bugs`, `bbq-fix-bugs`, `bbq-review-fix-prs`) are all there and
 each `SKILL.md` has a `## Mode` section. If one is missing or has no `## Mode`
 section, it's from an older Bug BBQ that asks before every step and doesn't
-know this pipeline. Stop before doing anything and tell me which ones, and that
-all six skills need updating together (the README's "Upgrading from an
-earlier version" says how).
+know this pipeline. Also check that `../bbq-fix-bugs/tracker.md` exists; if
+it doesn't, the stage skills are from before local mode. Either way, stop
+before doing anything and tell me which ones, and that all six skills need
+updating together (the README's "Upgrading from an earlier version" says
+how).
+
+Then follow "Choose the mode" in `../bbq-fix-bugs/tracker.md`, once for the
+whole run. It stops the run if `gh` isn't logged in for a GitHub repo, and
+in GitHub mode tells you to mention any open bugs in a local ledger. Pass
+the mode to every stage as `--github` or `--local`, so the stages don't
+choose again. If it printed the "GitHub can't find" line, that stays the
+first line of your output.
 
 - **Unattended (default)**: run every stage in its unattended mode. Don't ask
   me anything between stages. When a stage's instructions say to stop (no
@@ -77,7 +89,8 @@ earlier version" says how).
 
 From $ARGUMENTS: anything that starts with `http://` or `https://` is the site
 URL, `--browser <name>` goes to the UI scan, `--merge` goes to the ship stage,
-and the rest is the code target.
+`--local` and `--github` are used by "Choose the mode" above, and the rest is
+the code target.
 
 Skip each stage's own final report and worktree cleanup questions; keep its
 results for the one report at the end.
@@ -92,16 +105,18 @@ Bugs filed here are picked up below along with any that were already open.
 
 ## 2. Fix
 
-Follow `bbq-fix-bugs`. It takes every open `bug` + `agent-found` issue with no
-work in flight and tries left, and pushes a fix branch for each one it fixes.
+Follow `bbq-fix-bugs`. It takes every open `bug` + `agent-found` bug with no
+work in flight and tries left, and pushes (GitHub) or keeps (local) a fix
+branch for each one it fixes.
 
 ## 3. Ship
 
 Follow `bbq-review-fix-prs`, with `--merge` if I gave it. It checks the fix
-branches from step 2, plus any pushed by earlier runs that haven't been
-shipped, and opens one PR for the whole run.
+branches from step 2, plus any from earlier runs that haven't been shipped,
+and opens one PR for the whole run (GitHub) or leaves one local run branch
+(local).
 
-Each stage runs once. Issues whose fix was skipped or failed get another try
+Each stage runs once. Bugs whose fix was skipped or failed get another try
 the next time /bbq runs; fixes the gate left out keep their branch and wait
 for me (`/bbq-review-fix-prs <number> --review`).
 
@@ -111,11 +126,15 @@ One report for the whole run:
 
 - **Found**: issues filed (number, severity, title), duplicates skipped, pages
   or forms the UI scan skipped and why
-- **The PR**: its link and state (ready for review, draft with CI pending or
-  red, merged), then a table of issue, outcome (in the PR / left out and why /
+- **The PR** (GitHub) or **the run branch** (local): its link or name and
+  state (ready for review, draft with CI pending or red, waiting for me,
+  merged), then a table of bug, outcome (in the run / left out and why /
   skipped / failed / reverted), proof check, UI check result
-- **Deploy**: only with `--merge`, the result of the deploy run
-- **Needs me**: the PR to review, then everything still open, `needs-human`
-  issues first, with the command to pick it up
+- **Deploy**: only with `--merge` in GitHub mode, the result of the deploy
+  run
+- **Tracker** (local mode): the `.bbq/` commits made, and any tracker
+  changes left uncommitted and why
+- **Needs me**: the PR or run branch to review, then everything still open,
+  `needs-human` bugs first, with the command to pick it up
   (`/bbq-fix-bugs <number> --review`, `/bbq-review-fix-prs <number> --review`)
 - leftover worktrees from `git worktree list`

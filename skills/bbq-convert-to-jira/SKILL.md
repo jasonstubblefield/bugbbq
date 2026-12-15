@@ -1,18 +1,30 @@
 ---
 name: bbq-convert-to-jira
-description: Move open agent-found GitHub issues into a team's Jira project backlog (bugs as Bug, enhancements as Task) and close them with a link. Runs unattended by default; --review lets me pick which issues
-argument-hint: "[optional Jira project key] [issue numbers] [--review]"
+description: Move open agent-found bugs (GitHub issues, or local .bbq/ bugs when the repo has no GitHub repo yet) into a team's Jira project backlog (bugs as Bug, enhancements as Task) and close them with a link. Runs unattended by default; --review lets me pick which bugs
+argument-hint: "[optional Jira project key] [issue numbers] [--review] [--local|--github]"
 disable-model-invocation: true
 allowed-tools: >-
   Read, Edit(~/.config/bugbbq/jira-projects.json), Write(~/.config/bugbbq/jira-projects.json),
   Bash(gh auth status:*), Bash(gh repo view:*),
   Bash(gh issue list:*), Bash(gh issue view:*), Bash(gh issue close:*),
-  Bash(gh pr list:*), Bash(git ls-remote:*)
+  Bash(gh pr list:*), Bash(git ls-remote:*),
+  Write(./.bbq/**), Edit(./.bbq/**), Bash(git remote:*), Bash(git rev-parse:*),
+  Bash(git status:*), Bash(git add:*), Bash(git commit:*), Bash(git show:*),
+  Bash(git branch:*), Bash(git worktree list:*), Bash(date:*)
 ---
 
-Move AI-reported GitHub bugs into Jira. Uses the Atlassian MCP connector.
+Move AI-reported bugs into Jira. Uses the Atlassian MCP connector.
 
-Stop and tell me if `gh auth status` fails or the Atlassian tools aren't available.
+First, follow "Choose the mode" in `tracker.md` in the `bbq-fix-bugs` skill
+folder (installed next to this one, `../bbq-fix-bugs/tracker.md`). It decides
+whether the bugs are GitHub issues or local `.bbq/` files, and stops the run
+if `gh` isn't logged in for a GitHub repo. Every step below that reads or
+changes a bug names an operation from tracker.md; do its form for this run's
+mode. In GitHub mode, also follow its "When GitHub mode finds a local
+ledger". In local mode, check `.bbq/` has nothing uncommitted first
+("Committing tracker changes"; stop if it has).
+
+Stop and tell me if the Atlassian tools aren't available.
 
 ## Mode
 
@@ -25,17 +37,23 @@ Stop and tell me if `gh auth status` fails or the Atlassian tools aren't availab
 
 ## 1. Pick the bugs
 
-1. `gh issue list --label agent-found --state open --json number,title,labels,createdAt,url --limit 200`
+1. `List open bugs` (tracker.md) with the label `agent-found` only, so
+   enhancements come too. In GitHub mode add `createdAt,url` to the `--json`
+   fields; in local mode use `created` for the age.
 2. Show a numbered table: number, title, type (`bug` or `enhancement` from its
    labels), age.
 3. Choose which to convert.
-   - **Unattended run**: all of them, or the issue numbers I gave, minus any
-     with a fix in flight: a remote branch
+   - **Unattended run**: all of them, or the bug numbers I gave, minus any
+     with a fix in flight. Local mode: `Work in flight` (tracker.md). GitHub
+     mode, checked for all of them at once: a remote branch
      (`git ls-remote --heads origin 'fix/issue-*'`) or an open PR whose body
      has a `Fixes #<number>` line (`gh pr list --state open --json number,body --limit 100`;
      a Bug BBQ run PR has one per fix in it).
      List those as skipped; they're about to be fixed anyway.
-   - **Review run**: ask. I'll answer with issue numbers, ranges or `all`
+   - **Review run**: ask. In local mode, first leave out bugs held by an
+     unmerged run branch (`Work in flight`) and list them: their
+     `status: fixed` is waiting on that branch, and moving them would
+     conflict with it. I'll answer with issue numbers, ranges or `all`
      (e.g. `12, 15-18`). If there are 4 or fewer, use AskUserQuestion with
      multiSelect instead.
 
@@ -43,7 +61,8 @@ Stop and tell me if `gh auth status` fails or the Atlassian tools aren't availab
 
 Each team has its own Jira project. Saved choices are in
 `~/.config/bugbbq/jira-projects.json` (create it if missing), keyed by GitHub repo
-(`gh repo view --json nameWithOwner -q .nameWithOwner`):
+(`gh repo view --json nameWithOwner -q .nameWithOwner`), or in local mode by
+`local:<absolute path of the repo root>` (`git rev-parse --show-toplevel`):
 `{"owner/repo": {"cloudId": "...", "site": "acme.atlassian.net", "project": "WEB"}}`
 
 1. If $ARGUMENTS names a project key, use it.
@@ -67,25 +86,38 @@ Tickets go to the project backlog: don't set a sprint.
 
 ## 3. Convert, one issue at a time
 
-For each selected issue:
+For each selected bug:
 
-1. `gh issue view <number> --json title,body,url,labels`
-2. Check for an existing ticket so a rerun doesn't duplicate:
-   searchJiraIssuesUsingJql with `project = <KEY> AND text ~ "\"<issue url>\""`.
-   If one exists, skip creating, but still do step 4 with that ticket.
-3. Create the ticket (createJiraIssue):
-   - issue type: as decided in step 2.4 from the issue's labels
-   - summary: the GitHub title
-   - description: `Moved from GitHub: <issue url>`, a blank line, then the
-     GitHub issue body as-is (keeps file:line refs, repro steps and evidence)
+1. `Read a bug` (tracker.md). In GitHub mode:
+   `gh issue view <number> --json title,body,url,labels`.
+2. Its source line, which ties the ticket to the bug: GitHub
+   `Moved from GitHub: <issue url>`; local
+   `Moved from Bug BBQ: <repo dir name>/.bbq/bugs/<file name>`.
+3. Check for an existing ticket so a rerun doesn't duplicate:
+   searchJiraIssuesUsingJql with `project = <KEY> AND text ~ "\"<issue url, or in local mode <repo dir name>/.bbq/bugs/<file name>>\""`.
+   Reuse a ticket only if its description has exactly this bug's source
+   line; a near match from another repo doesn't count. If one exists, skip
+   creating, but still do step 5 with that ticket.
+4. Create the ticket (createJiraIssue):
+   - issue type: as decided in step 2.4 from the bug's labels
+   - summary: the bug's title
+   - description: the source line, a blank line, then the bug's body as-is
+     (keeps file:line refs, repro steps and evidence). In local mode, leave
+     out the front matter and the `## Log`, and make absolute paths on my
+     machine repo-relative (or drop them) in the title and body, so no
+     private path goes to Jira.
    - labels: `agent-found`
    - leave priority, assignee and sprint unset
-4. Close the GitHub issue with a link:
-   `gh issue close <number> --reason "not planned" --comment "Moved to Jira: <ticket url>"`
-5. If creating the ticket fails, don't close the GitHub issue. Note the error
-   and continue with the next one.
+5. `Close a bug` (tracker.md) with the ticket: in GitHub mode that closes the
+   issue with a link; in local mode it sets `status: moved` and
+   `status_note: <ticket key>` and logs the link. Commit local changes once
+   at the end, in one batch (`Bug BBQ: moved #3, #5 to Jira`), following
+   "Committing tracker changes".
+6. If creating the ticket fails, don't close the bug. Note the error and
+   continue with the next one.
 
 ## 4. Report
 
-Table: GitHub issue, Jira key and link, status (created / already existed /
-failed / skipped, fix in flight).
+Table: bug (GitHub issue or local bug file), Jira key and link, status
+(created / already existed / failed / skipped, fix in flight). In local mode,
+also the tracker commit, or that the changes are uncommitted and why.

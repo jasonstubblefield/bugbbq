@@ -1,25 +1,38 @@
 ---
 name: bbq-find-bugs
-description: Review code for real bugs and file every verified one as a GitHub issue via gh CLI. Runs unattended by default; --review asks before each issue
-argument-hint: "[directory or files to review] [--review]"
+description: Review code for real bugs and file every verified one as a GitHub issue, or in the local tracker (.bbq/) when the repo has no GitHub repo yet. Runs unattended by default; --review asks before each issue
+argument-hint: "[directory or files to review] [--review] [--local|--github]"
 disable-model-invocation: true
 allowed-tools: >-
   Skill(code-review),
-  Bash(gh auth status:*), Bash(gh label list:*), Bash(gh label create:*),
-  Bash(gh issue list:*), Bash(gh issue view:*), Bash(gh issue create:*)
+  Bash(gh auth status:*), Bash(gh repo view:*), Bash(gh label list:*),
+  Bash(gh label create:*), Bash(gh issue list:*), Bash(gh issue view:*),
+  Bash(gh issue create:*),
+  Read, Write(./.bbq/**), Edit(./.bbq/**), Bash(git remote:*),
+  Bash(git rev-parse:*), Bash(git status:*), Bash(git add:*),
+  Bash(git commit:*), Bash(git show:*), Bash(date:*)
 ---
 
 Review $ARGUMENTS for real bugs, not style nits. Ignore TODOs and cosmetic stuff.
+
+## Choose the mode
+
+First, follow "Choose the mode" in `tracker.md` in the `bbq-fix-bugs` skill
+folder (installed next to this one, `../bbq-fix-bugs/tracker.md`). It decides
+whether bugs are filed as GitHub issues or in the local tracker (`.bbq/`), and
+stops the run if `gh` isn't logged in for a GitHub repo. In GitHub mode, also
+follow its "When GitHub mode finds a local ledger".
 
 ## Mode
 
 - **Unattended (default)**: don't ask me anything. File every verified bug
   that isn't a duplicate, then report. If no target was given, review the
-  repo's own source code (skip dependencies, generated files and build output).
+  repo's own source code (skip dependencies, generated files, build output
+  and `.bbq/`).
 - **Review (`--review` in $ARGUMENTS)**: ask before filing each issue. If no
   target was given, ask me which directory or files to review.
 
-`--review` is a flag, not part of the target.
+`--review`, `--local` and `--github` are flags, not part of the target.
 
 ## 1. Find candidates
 
@@ -43,7 +56,7 @@ the source of the expected result.
 ## 3. File them
 
 Follow `filing.md` in this skill's folder for the title, the Summary block and
-the filing steps for this run's mode. After the Summary, the issue body contains:
+the filing steps for this run's mode. After the Summary, the bug body contains:
 - file:line references
 - what goes wrong, and the input or state that triggers it
 - why it's a bug: expected vs. actual, and where the expected result comes
