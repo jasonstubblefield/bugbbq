@@ -110,6 +110,16 @@ in for this.
 Tests the fixer never saw. This is what catches a fix that satisfies its own
 test and still lets the bug through.
 
+If the fix branch's newest commit is `Add held-out tests for #<number>` from
+an earlier gate (the branch was gated before and its run dropped, with no
+change to the fix since), don't write a new set: skip steps 1 to 3 and run
+those tests against the branch. Every case passes: the check passes, with
+nothing to commit. A case fails: handle it as in step 4; if you drop an
+unsupported case, remove it from the file, rerun the rest, and commit that
+(`Drop unsupported held-out case for #<number>`, pushed in GitHub mode). If
+the branch has commits after its held-out commit, the fixer has seen those
+tests, so write a fresh set as below.
+
 1. Start one subagent (Agent, `general-purpose`, `isolation: "worktree"`).
    If a Codex agent type is available in this session, use that instead: a
    different model doesn't share the fixer's blind spots. Give it the issue
