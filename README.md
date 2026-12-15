@@ -212,7 +212,31 @@ and they expect to sit next to each other.
 
 Update all six skills together. With the skills CLI, run the install command
 above again (`npx skills update` misses newly added skills). By hand, copy
-again with `bbq*`. Symlinked, `git pull`.
+again with `bbq*`. Symlinked, `git pull`. Then start a new agent session so
+it loads the new skill text.
+
+```bash
+npx skills add jasonstubblefield/bugbbq -g -y -s '*' -a claude-code -a codex
+```
+
+**From 3.x: local mode.** Nothing changes in a repo whose GitHub repo you can
+see: the same issues, branches and one PR. What's new:
+
+- The skills now also run in a repo with no GitHub repo yet (no `origin`, a
+  non-GitHub `origin`, or an `origin` GitHub can't find), using a `.bbq/`
+  folder they commit in the repo. See
+  [Local mode](#local-mode-before-your-first-push).
+- `--local` and `--github` force a mode.
+- **Watch for this line** at the top of a run:
+  `GitHub can't find <owner/repo>; using the local tracker in .bbq/. Pass --github to force GitHub mode.`
+  On a repo that does exist, it means your `gh` account can't see it (a
+  private repo, or `gh` logged in as someone else). Stop the run, fix `gh`
+  access or pass `--github`, and delete any `.bbq/` commit it made.
+- A new shared file, `bbq-fix-bugs/tracker.md`, has to be installed with the
+  rest. `/bbq` and `/bbq-review-fix-prs` stop and point you here if it's
+  missing, which means some skills were updated and some weren't: update all
+  six together.
+- Fix branches and runs from 3.x carry on as before; no cleanup is needed.
 
 **From 2.x: one PR per run, and no merging by default.** 2.x opened a PR per
 fix and `/bbq-review-fix-prs` merged each one that passed into your default
