@@ -1,11 +1,15 @@
 ---
 name: bbq-find-ui-bugs
-description: Scan a running site in Playwright, Chrome or Safari for real UI/frontend bugs and file every confirmed one as a GitHub issue. Runs unattended by default; --review asks before each issue
-argument-hint: "[url and pages/flows to scan] [--browser playwright|chrome|safari] [--review]"
+description: Scan a running site in Playwright, Chrome or Safari for real UI/frontend bugs and file every confirmed one as a GitHub issue, or in the local tracker (.bbq/) when the repo has no GitHub repo yet. Runs unattended by default; --review asks before each issue
+argument-hint: "[url and pages/flows to scan] [--browser playwright|chrome|safari] [--review] [--local|--github]"
 disable-model-invocation: true
 allowed-tools: >-
-  Bash(gh auth status:*), Bash(gh label list:*), Bash(gh label create:*),
-  Bash(gh issue list:*), Bash(gh issue view:*), Bash(gh issue create:*),
+  Bash(gh auth status:*), Bash(gh repo view:*), Bash(gh label list:*),
+  Bash(gh label create:*), Bash(gh issue list:*), Bash(gh issue view:*),
+  Bash(gh issue create:*),
+  Read, Write(./.bbq/**), Edit(./.bbq/**), Bash(git remote:*),
+  Bash(git rev-parse:*), Bash(git status:*), Bash(git add:*),
+  Bash(git commit:*), Bash(git show:*), Bash(date:*),
   mcp__playwright__browser_navigate, mcp__playwright__browser_navigate_back,
   mcp__playwright__browser_snapshot, mcp__playwright__browser_take_screenshot,
   mcp__playwright__browser_console_messages, mcp__playwright__browser_network_requests,
@@ -35,6 +39,15 @@ allowed-tools: >-
 
 Scan $ARGUMENTS for real UI/frontend bugs. Ignore style nits, minor spacing,
 and cosmetic polish. Report only genuine defects.
+
+## Choose the mode
+
+First, follow "Choose the mode" in `tracker.md` in the `bbq-fix-bugs` skill
+folder (installed next to this one, `../bbq-fix-bugs/tracker.md`). It decides
+whether bugs are filed as GitHub issues or in the local tracker (`.bbq/`), and
+stops the run if `gh` isn't logged in for a GitHub repo. In GitHub mode, also
+follow its "When GitHub mode finds a local ledger". `--local` and `--github`
+are flags, not part of the URL or flows.
 
 ## Mode
 
@@ -91,7 +104,8 @@ for each backend's limits.
 
 ## Stop early and tell me if
 
-- `gh auth status` fails
+- "Choose the mode" stops (not a git repo, `gh` not logged in for a GitHub
+  repo, no commits yet in local mode)
 - none of the three browsers is available (see "Pick a browser" for what to say)
 - review mode only: the site needs a login and I decline to log in when asked
   (see Logins)
@@ -176,7 +190,7 @@ Follow `filing.md` in the `bbq-find-bugs` skill folder (installed next to this
 one, e.g. `../bbq-find-bugs/filing.md`) for this run's mode, with the extra
 label `ui` so the fix skills know to check the fix in a browser. Titles and the Summary block follow
 filing.md; use the page or flow as the area when no product area fits better
-(e.g. "Checkout: ...", "Mobile: ..."). After the Summary, the issue body
+(e.g. "Checkout: ...", "Mobile: ..."). After the Summary, the bug body
 contains:
 - the page URL, and the viewport and color scheme if they matter
 - which browser it was found in (Chromium via Playwright, Chrome, or Safari)

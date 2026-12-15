@@ -18,9 +18,10 @@ tracker.md") instead of a command, and do its form for the run's mode.
 
 The first step of every skill, before anything else. Once per run.
 
-1. **Flags.** `--local` in $ARGUMENTS: local mode. `--github`: GitHub mode.
-   Both: stop and say they can't be combined. Either flag skips the
-   detection in steps 3 and 4 (but not the checks in steps 2 and 5). When
+1. **Flags.** `--local` in $ARGUMENTS: local mode. `--github`: GitHub mode,
+   after `gh auth status` (if it fails, stop and tell me). Both: stop and say
+   they can't be combined. Either flag skips the detection in steps 3 and 4
+   (but not the checks in steps 2 and 5). When
    /bbq runs a stage, it passes the mode it chose this way, so stages don't
    detect it again.
 2. **A git repo.** If `git rev-parse --is-inside-work-tree` fails, stop and
@@ -229,28 +230,45 @@ a `status_note`). Commit your edits before the next Bug BBQ run.
 Each has a GitHub form, which is what the skills did before local mode, and a
 local form.
 
+### Prepare labels
+
+- **GitHub**: labels have to exist before `gh issue create` uses them.
+  `gh label list --limit 200 --json name -q '.[].name'`, then for each one
+  missing:
+  - `bug`: `gh label create bug --color d73a4a --description "Something isn't working"`
+  - `agent-found`: `gh label create agent-found --color 5319e7 --description "Found by an agent scan"`
+  - `ui`: `gh label create ui --color 1d76db --description "User interface bug"`
+  - `needs-human`: `gh label create needs-human --color b60205 --description "Agents couldn't fix this"`
+- **Local**: nothing. Labels are words in the front matter.
+
 ### List open bugs
 
 - **GitHub**: `gh issue list --label <labels> --state open --json number,title,labels --limit 200`
+  (without `--label` when no labels are named)
 - **Local**: the files in `.bbq/bugs/` with `status: open` whose `labels`
   have every label asked for.
 
 The calling skill names the labels: `bug,agent-found` for the unattended fix
 skills, `agent-found` (bugs and enhancements) for bbq-convert-to-jira.
 
+When filing.md only wants the titles in use: in GitHub mode
+`gh issue list --state open --limit 50 --json title -q '.[].title'`; in local
+mode the `title` of the 50 newest open bug files.
+
 ### Find duplicates
 
 - **GitHub**: `gh issue list --state all --search "<keywords>"`, with two or
-  three keyword sets (the symptom, the file or page, the component).
+  three keyword sets (the symptom, the file or page, the component). An open
+  issue, or one closed in the last 30 days, counts.
 - **Local**: search titles and bodies in `.bbq/bugs/` for the same keyword
-  sets (`grep -ril`, or read the files). An open bug, or one `fixed` or
+  sets (the Grep tool, or read the files). An open bug, or one `fixed` or
   `closed` with `updated` in the last 30 days, counts.
 
 ### File a bug
 
 - **GitHub**: `gh issue create --label <labels> --title "<title>"` with the
-  body through `--body-file -` and a quoted heredoc. Before the first one,
-  make sure the labels exist (`filing.md` says how).
+  body through `--body-file -` and a quoted heredoc so backticks and `$`
+  survive. `Prepare labels` first.
 - **Local**: write `.bbq/bugs/<NNNN>-<slug>.md` as in "Local layout" (write
   `.bbq/README.md` too if it's missing), with `status: open`, `created` and
   `updated` set to today, and an empty `## Log`. Commit all the bugs filed in
@@ -274,9 +292,8 @@ leaves on a bug.
 
 ### Add a label
 
-- **GitHub**: `gh issue edit <n> --add-label <label>`, creating the label
-  first if it's missing (`needs-human`:
-  `gh label create needs-human --color b60205 --description "Agents couldn't fix this"`).
+- **GitHub**: `gh issue edit <n> --add-label <label>`, after
+  `Prepare labels` for it.
 - **Local**: add it to `labels` in the front matter and set `updated`.
   Commit.
 
