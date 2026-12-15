@@ -54,7 +54,7 @@ That sets three values the skills use:
 | `<mode>` | `github` | `local` |
 | `<default>` | `gh repo view --json defaultBranchRef -q .defaultBranchRef.name` | the branch the main checkout has checked out now (`git rev-parse --abbrev-ref HEAD`) |
 | `<base>` (where fixes and runs start) | `origin/<default>` | `<default>` |
-| `<ref of a branch>` (to read, diff or merge it) | `origin/<branch>` | `<branch>` |
+| `<branch ref>` (to read, diff or merge a branch) | `origin/<branch>` | `<branch>` |
 
 In GitHub mode, `gh auth status` failing stops every skill. In local mode
 `gh` isn't used at all.

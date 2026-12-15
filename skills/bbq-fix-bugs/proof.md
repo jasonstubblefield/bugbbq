@@ -8,6 +8,11 @@ evidence the tests would have caught the bug.
 It applies to any project and any language. Use the project's own test
 runner and conventions.
 
+Branch names below use the run's mode (see "Choose the mode" in `tracker.md`
+next to this file): `<base>` is `origin/<default>` in GitHub mode and the
+local branch `<default>` in local mode; `<branch ref>` is `origin/<branch>`
+in GitHub mode and the local `<branch>` in local mode.
+
 ## Where "expected" comes from
 
 A test is only as good as the expected values in it. Take them from, in this
@@ -53,7 +58,7 @@ says what the right answer is, the bug needs a product decision: report
    `bbq-find-ui-bugs/verify-ui-fix.md`; if the project already has browser
    tests, add one there too.
 
-Put this block in the fix note on the issue, after its `Bug BBQ fix:` line
+Put this block in the fix note on the bug, after its `Bug BBQ fix:` line
 (or in the PR body after `Fixes #<number>`, for a one-fix PR):
 
 ```
@@ -74,7 +79,7 @@ wrote the fix also wrote its test, and can't be the one to judge it.
 ### 1. Tamper check
 
 Look at what the diff does to tests that existed before
-(`git diff origin/<default>...origin/<branch>`, test files only). Deleted tests, added skip or ignore
+(`git diff <base>...<branch ref>`, test files only). Deleted tests, added skip or ignore
 markers, removed assertions, exact checks replaced by loose ones
 (`assertSame` to `assertNotNull`, a value to a type), widened tolerances and
 enlarged snapshots all fail this check, unless the fix note says the old test
@@ -84,10 +89,10 @@ asserted the bug and you agree after reading it.
 
 The branch's tests have to fail without its fix.
 
-1. `git worktree add --detach ../<repo-dir>-proof-<n> origin/<default>`
+1. `git worktree add --detach ../<repo-dir>-proof-<n> <base>`
    (the code without the fix), and install what the tests need there.
 2. Bring over only the branch's new and changed test files:
-   `git restore --source origin/<branch> -- <test paths>`
+   `git restore --source <branch ref> -- <test paths>`
 3. Run those tests.
 4. `git worktree remove --force ../<repo-dir>-proof-<n>` when done.
 
@@ -108,22 +113,23 @@ test and still lets the bug through.
 1. Start one subagent (Agent, `general-purpose`, `isolation: "worktree"`).
    If a Codex agent type is available in this session, use that instead: a
    different model doesn't share the fixer's blind spots. Give it the issue
-   title and body and the default branch, and nothing about the fix: not its
+   title and body and `<base>`, and nothing about the fix: not its
    branch, its fix note or its diff. Its brief:
 
    > Read this bug report: <title and body>. In this repo at
-   > `origin/<default>`, write 3 to 5 test cases for the behaviour the
+   > `<base>`, write 3 to 5 test cases for the behaviour the
    > report says is expected, using the project's test framework. Vary the
    > inputs: the reported trigger, boundaries, and other inputs of the same
    > kind. Take every expected value from the report, the project's
    > reference or its docs, never from running the code. Run them; the ones
    > about the bug should fail here. Don't fix anything and don't look at
-   > other branches or pull requests. Reply with the test file path, its
+   > other branches, pull requests or `.bbq/`. Reply with the test file path, its
    > full contents, and for each case the source of its expected value.
 
 2. Put that file into the fix branch's worktree and run it against the fix.
 3. Every case passes: the check passes. Commit the file to the fix branch
-   (`Add held-out tests for #<number>`) and push, so the tests stay.
+   (`Add held-out tests for #<number>`), and in GitHub mode push it, so the
+   tests stay.
 4. A case fails: read it against the issue and the reference. If its
    expectation isn't supported by them, drop that case and say so. If it is
    supported, the fix is wrong or incomplete, and this check fails. Keep the
@@ -136,13 +142,15 @@ fixes whose proof is a repro command. Say that it was skipped.
 
 This runs once per run, on the run branch with every passing fix merged in,
 not per fix: CI on the run PR if the repo runs tests on pull requests,
-otherwise the whole suite locally in the run worktree. Any failure is traced
+otherwise (and always in local mode) the whole suite locally in the run
+worktree. Any failure is traced
 to the fix that caused it.
 
 ### The result
 
-One line per fix, which goes in the run PR's section for that fix (and in the
-`Bug BBQ gate: left out` comment on the issue if the fix is left out):
+One line per fix, which goes in the run PR's section for that fix, or the run
+file's in local mode (and in the `Bug BBQ gate: left out` note on the bug if
+the fix is left out):
 
 ```
 Proof check: tamper <ok|failed>, red <confirmed|not confirmed|failed>, held-out <n passed of m|skipped>, suite <CI|passed locally|failed|pending>
