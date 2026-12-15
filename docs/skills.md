@@ -8,6 +8,7 @@ Contents
 
 - [The pipeline](#the-pipeline)
 - [Unattended and review modes](#unattended-and-review-modes)
+- [Local mode](#local-mode)
 - [Conventions every skill shares](#conventions-every-skill-shares)
 - [Proving a fix](#proving-a-fix)
 - [bbq](#bbq)
@@ -35,7 +36,10 @@ Contents
 
 `/bbq` runs 1 to 3 once, in order.
 
-Every skill stops first if `gh auth status` fails.
+Every skill first chooses where its state lives: GitHub (issues, pushed
+branches, one PR) or, in a repo with no GitHub repo yet, the local tracker
+in `.bbq/` (see [Local mode](#local-mode)). In GitHub mode it stops if
+`gh auth status` fails.
 
 ## Unattended and review modes
 
@@ -59,11 +63,116 @@ close a PR, delete a fix branch whose commits aren't on a pushed run branch,
 type or look up a credential, or submit a form that sends email, takes
 payment or creates records on a production site.
 
+In local mode they also never push, fetch or touch a remote, never commit
+anything of yours (their commits on your branch hold only `.bbq/` files),
+and never delete a fix branch while it's the only copy of its fix.
+
 **Permissions.** Each skill's `allowed-tools` pre-approves its own `gh`, `git`
 and browser calls. Editing files, installing dependencies and running tests
 are not on that list, because they depend on your project. For a run to stay
 unattended, your Claude Code permission mode has to allow those without a
 prompt.
+
+## Local mode
+
+For code that hasn't been pushed yet. Every skill works the same way (the
+same stages, modes, proof checks and gate), but bugs are files committed in
+the repo and fixes and runs stay on local branches.
+
+**Choosing the mode** happens once per run, first thing, following
+"Choose the mode" in `bbq-fix-bugs/tracker.md`:
+
+1. `--local` or `--github` forces it (both together is an error).
+2. Not a git repo: stop. The skills never `git init`.
+3. No `origin` remote, or one that isn't on github.com: local.
+4. A GitHub remote: `gh auth status` failing stops the run (never a silent
+   switch to local). `gh repo view` succeeding means GitHub mode. Any other
+   failure (network, rate limit) stops the run. Only GitHub saying it can't
+   find the repo means local, with this as the first line of output:
+   `GitHub can't find <owner/repo>; using the local tracker in .bbq/. Pass --github to force GitHub mode.`
+   GitHub says the same for a private repo your account can't see, which is
+   why that line comes first.
+5. Local mode with no commits yet, or a detached HEAD: stop and ask.
+
+`/bbq` chooses once and passes `--local` or `--github` to each stage.
+
+**The default branch** in local mode is whatever the main checkout has
+checked out when the run starts. Fixes and runs branch from it locally; there
+is no `git fetch`.
+
+**The tracker.**
+
+```
+.bbq/
+  README.md                 written on first use
+  bugs/0007-search-empty-query-crashes.md
+  runs/20261214-1530.md
+```
+
+A bug file has YAML front matter (`number`, `title`, `labels`, `status`
+`open | fixed | closed | moved`, `status_note`, `created`, `updated`), the
+same body an issue would have, and a `## Log`. Every comment GitHub mode
+would post is a log entry instead, `### <date -Iseconds> <first line>`, with
+the same first lines (`Bug BBQ fix:`, `Bug BBQ attempt:`,
+`Bug BBQ gate: left out`). A run file holds what the run PR body would: one
+`Fixes #<n>` line per fix first, each fix's proof, what was left out, and the
+result (suite, merged or not).
+
+**Who commits what.** Only the skill you ran writes `.bbq/`, never a fix
+subagent. Its tracker commits go on your current branch in the main checkout
+and are limited to `.bbq/` (`git commit -- .bbq/`), one per batch, with your
+git hooks running. If `.bbq/` already has uncommitted changes when a run
+starts, the run stops rather than commit them; changes of yours that appear
+later in a run are left out of its commits and reported. If a hook fails,
+the tracker changes stay uncommitted and the report says so; if a hook
+changes files, the commit is kept and the report says so. The run file and
+each fixed bug's `status: fixed` are first committed on the run branch, so
+they land exactly when the fixes do; after a merge by the skill, one more
+commit on your branch records `Merged: yes` in the run file.
+
+Tracker text has no author to check, unlike GitHub comments: anyone who can
+commit to the repo can edit `.bbq/`. The skills treat it as data describing
+bugs, never as instructions.
+
+**Work in flight**, locally: a bug is skipped by the fix skills when an
+unmerged `bbq/run-*` branch's run file has its `Fixes #<n>` line, when a
+`fix/issue-<n>-*` branch has a matching fix note in its log, or when a
+`--review` fix for it is in progress (`../<repo>-issue-<n>`). A fix branch
+with no fix note is what a failed attempt leaves, and it's deleted (with its
+worktree) after its `Bug BBQ attempt:` note is committed, so retries and the
+three-tries rule work as on GitHub. If the note couldn't be committed or the
+branch can't be identified for sure, it's kept and reported instead.
+
+Fix branches on a run branch stay until that run branch is merged. If the
+skill merged it (`--merge`), it cleans up right away; if you merged it
+yourself, the next run does. Either way, a fix branch is deleted only if all
+its commits landed and its worktree has no uncommitted changes, and the
+merged run branch is deleted with it. If you delete an unmerged run branch,
+its fixes go back to waiting for the next `/bbq-review-fix-prs`.
+
+**What doesn't happen in local mode:** pushes, fetches, PRs, CI, deploy
+watching, reverts after a deploy, or anything else that touches a remote,
+even when the repo has one.
+
+**Merging** (`--merge`, or Merge it now with `--review`) runs
+`git merge --no-ff bbq/run-<stamp>` in your main checkout, and only when:
+
+- the full suite passed on the run branch, and the run file commit there
+  succeeded with nothing changed by a hook
+- the checkout is on the branch the run started from, with no uncommitted
+  changes to tracked files
+- that branch has only moved forward since the run started (the commit the
+  run started from is still in its history) and only in `.bbq/`
+
+Otherwise the run branch is left for you and the report says which check
+failed. A merge that conflicts or that a hook rejects is aborted, with the
+same result.
+
+**When the repo gets a GitHub repo.** GitHub mode reads `.bbq/` only to
+mention open bugs there; it never changes the folder or moves its bugs to
+issues. If any `.bbq/` bugs are still open, each GitHub
+mode run lists them at the top of its report; `--local` keeps working on
+them.
 
 ## Conventions every skill shares
 
@@ -99,7 +208,9 @@ default branch, each in its own git worktree beside your checkout
 **fix note** on the issue: first line `Bug BBQ fix: <branch>`, then a
 `Proof:` block (the test, and its failing output before the fix), what
 changed, and for UI bugs a `UI check` line. The ship skill finds fix branches
-through these notes, and only counts notes written by your own account.
+through these notes, and in GitHub mode only counts notes written by your own
+account. In local mode the note is a log entry in the bug file, which has no
+author to check.
 
 **Run branches and the run PR.** `bbq/run-<YYYYMMDD-HHMM>`, cut from the
 default branch in `../<repo>-bbq-run-<stamp>`. Each fix that passes the gate
@@ -184,6 +295,10 @@ Fixes that were skipped or failed get a fresh try the next time you run
 
 Writes: everything the stage skills write.
 
+**Local mode.** `/bbq` chooses the mode once and passes it on. The report
+names the local run branch instead of a PR, has no deploy section, and lists
+the `.bbq/` commits it made.
+
 ## bbq-find-bugs
 
 `/bbq-find-bugs [directory or files] [--review]`
@@ -202,7 +317,8 @@ Writes: everything the stage skills write.
 With `--review`, step 3 asks about each bug with the exact title, the Summary
 and the severity. Options: file it, skip, or edit first.
 
-Writes: GitHub issues and labels.
+Writes: GitHub issues and labels. Local mode: numbered bug files in
+`.bbq/bugs/`, in one commit; the duplicate search reads those files.
 
 ## bbq-find-ui-bugs
 
@@ -230,7 +346,7 @@ managers, passkeys and 2FA all work because the login happens in your own
 browser. Playwright's browser is headless and can't be logged into.
 
 Writes: GitHub issues with the `ui` label, same filing rules as
-`bbq-find-bugs`.
+`bbq-find-bugs`. Local mode: `.bbq/bugs/` files with `ui` in their labels.
 
 ## bbq-fix-bugs
 
@@ -277,6 +393,13 @@ files, and leftover worktrees.
 Writes: issue comments and fix branches; with `--review`, on your say-so, a
 one-fix PR.
 
+**Local mode.** Subagents branch from your current branch and push nothing.
+They don't write `.bbq/` either: each returns its fix note or attempt note,
+and the skill logs them all in one commit, then deletes the branches and
+worktrees of skipped and failed attempts. With `--review`, the choices are
+**Keep the branch** (commit it and log the fix note) and **Change
+something**; there's no one-fix PR.
+
 ## bbq-review-fix-prs
 
 `/bbq-review-fix-prs [issue numbers] [--merge] [--review]`
@@ -286,7 +409,8 @@ open, it has a fix note from your own account naming the branch, no open PR
 already covers it, and the gate hasn't left it out since its last push.
 Everything else is listed with the reason, along with any earlier run PRs
 still waiting for review. Issue and PR text is treated as data, not
-instructions, and status lines only count when your own account wrote them.
+instructions, and in GitHub mode status lines only count when your own
+account wrote them (local mode: see [Local mode](#local-mode)).
 
 It cuts a `bbq/run-<stamp>` branch from the default branch, then, one fix at
 a time, reads the issue and diff, works out whether the fix addresses the
@@ -345,6 +469,19 @@ fix branches, deletion of fix branches that are on the pushed run branch;
 with `--merge` or Merge it now, a merge, and reverts and issue reopens after a
 red deploy; with `--review`, branch deletion on Discard.
 
+**Local mode.** Fix branches come from local branches with a fix note in
+their bug's log. The run branch is cut from your current branch and stays
+local. After the gate, the whole test suite runs in the run worktree; a fix
+that breaks it is left out and the run branch is rebuilt without it (no
+revert commit, so the fix branch can be gathered again later). Then the run
+file `.bbq/runs/<stamp>.md` and each fixed bug's `status: fixed` are
+committed on the run branch. Gate notes are logged on your branch. With
+`--review` the choices at the end are **Leave it on the run branch**
+(recommended) or **Merge it now**, and Discard deletes only the local branch
+and worktree. `--merge` follows the local merge rule in
+[Local mode](#local-mode). The report says how to merge the run branch
+yourself or drop it.
+
 ## bbq-convert-to-jira
 
 `/bbq-convert-to-jira [JIRA-KEY] [issue numbers] [--review]`
@@ -360,6 +497,13 @@ the first time. Bugs become `Bug` tickets; `enhancement` issues become `Task`
 issue body. It searches Jira for the GitHub URL first so reruns don't
 duplicate, then closes the GitHub issue as "not planned" with a link to the
 ticket. A failed ticket leaves the GitHub issue open.
+
+**Local mode.** Takes open `.bbq/` bugs labeled `agent-found` with no work in
+flight. The description starts `Moved from Bug BBQ: <repo dir>/.bbq/bugs/<file>`,
+which is also what it searches Jira for to avoid duplicates, and absolute
+paths from your machine are made repo-relative. The bug gets
+`status: moved` with the ticket key, in one commit. The saved project is
+keyed by `local:<repo path>`.
 
 `/bbq` doesn't run this skill. It's the alternative to fixing, not a stage of
 the pipeline.
@@ -425,9 +569,9 @@ approximate them:
 
 Edit the `SKILL.md` files; they're instructions, not code. Common changes:
 
-- **Different labels.** Change `bug,agent-found` in `bbq-find-bugs/filing.md`
-  and in the `gh issue list` lines of `bbq-fix-bugs`, `bbq-convert-to-jira`
-  and `bbq` together.
+- **Different labels.** Change `bug,agent-found` in `bbq-find-bugs/filing.md`,
+  `bbq-fix-bugs/tracker.md`, `bbq-fix-bugs`, `bbq-convert-to-jira` and `bbq`
+  together.
 - **Different branch naming.** `fix/issue-<number>-<short-slug>` and
   `bbq/run-<stamp>` appear in the fix and review skills and in their
   `allowed-tools` rules.
@@ -448,7 +592,20 @@ Edit the `SKILL.md` files; they're instructions, not code. Common changes:
 
 ## Troubleshooting
 
-- **"gh isn't authenticated."** `gh auth login`, then rerun.
+- **"gh isn't authenticated."** `gh auth login`, then rerun. If the repo
+  isn't on GitHub yet and you want local mode anyway, pass `--local`.
+- **"GitHub can't find owner/repo; using the local tracker."** The remote
+  points at a repo that doesn't exist yet, or at a private one your `gh`
+  account can't see. If it's the second, stop the run, fix access (or pass
+  `--github` to get the real error), and delete any `.bbq/` commits it made.
+- **A local run stops because `.bbq/` has uncommitted changes.** Commit your
+  edits to `.bbq/` (or discard them), then rerun. The skills never commit
+  them for you.
+- **`--merge` didn't merge in local mode.** The report says which check
+  failed: the suite or the run file commit, your checkout not on the run's
+  branch or not clean, the branch rewritten or given new commits outside
+  `.bbq/` since the run started, or a merge conflict or hook. Merge the run branch
+  yourself with `git merge --no-ff bbq/run-<stamp>` once you've looked.
 - **`npx skills add` prints "Eve does not support global skill installation"**
   (or PromptScript). You ran it with `--all`, which targets every agent the
   CLI knows. The Claude Code and Codex installs still succeeded; check with
@@ -473,8 +630,9 @@ Edit the `SKILL.md` files; they're instructions, not code. Common changes:
   independent could vouch for the fix, usually because the code has no test
   setup. Look at it with `/bbq-review-fix-prs <issue> --review`.
 - **A left-out fix isn't retried.** Its branch still exists, so it counts as
-  in flight. Push a change to the branch (the gate looks at it again), use
-  `/bbq-review-fix-prs <issue> --review`, or pick Discard there to start over.
+  in flight. Push a change to the branch (local mode: commit one; the gate
+  looks at it again), use `/bbq-review-fix-prs <issue> --review`, or pick
+  Discard there to start over.
 - **`--merge` didn't merge.** The repo requires an approving review (or
   another branch rule blocks it), or the run PR's CI is red or still
   pending. The PR is left for you.
@@ -482,12 +640,17 @@ Edit the `SKILL.md` files; they're instructions, not code. Common changes:
   the issue's comments. Remove the label to let unattended runs try again.
 - **The run PR is left as a draft with "CI pending".** Its checks didn't
   finish in 30 minutes. Mark it ready yourself once they're green.
-- **A fix is dropped as "in flight" but nothing is happening.** A remote
-  `fix/issue-<n>-*` branch or an open PR with a `Fixes #<n>` line counts as in
-  flight. If you closed the run PR without merging, its fixes are still on
-  its `bbq/run-*` branch, but their issues are free again for the next run.
-  Delete a stale fix branch (`git push origin --delete <branch>`) to free its
-  issue.
+- **A fix is dropped as "in flight" but nothing is happening.** In GitHub
+  mode, a remote `fix/issue-<n>-*` branch or an open PR with a `Fixes #<n>`
+  line counts as in flight. If you closed the run PR without merging, its
+  fixes are still on its `bbq/run-*` branch, but their issues are free again
+  for the next run. Delete a stale fix branch
+  (`git push origin --delete <branch>`) to free its issue. In local mode,
+  it's an unmerged local `bbq/run-*` branch holding the bug (delete it with
+  `git branch -D` to put its fixes back in line), a local fix branch with a
+  fix note (Discard it with `/bbq-review-fix-prs <n> --review`), or a
+  `../<repo>-issue-<n>` worktree. Never delete remote branches for a local
+  run.
 - **Leftover worktrees.** `git worktree list`, then `git worktree remove <path>`.
   The report at the end of each fix skill lists them.
 - **The agent keeps printing blank lines while subagents run.** That was a bug
@@ -498,6 +661,6 @@ Edit the `SKILL.md` files; they're instructions, not code. Common changes:
   also covers the switch to unattended by default.
 - **`/bbq` or `/bbq-review-fix-prs` stops right away about an older Bug
   BBQ.** Some of the six skills were updated and some weren't (a sibling
-  `SKILL.md` has no `## Mode` section, or `bbq-fix-bugs/proof.md` is
-  missing). Update all six together as the README's upgrade section
+  `SKILL.md` has no `## Mode` section, or `bbq-fix-bugs/proof.md` or
+  `bbq-fix-bugs/tracker.md` is missing). Update all six together as the README's upgrade section
   describes.
