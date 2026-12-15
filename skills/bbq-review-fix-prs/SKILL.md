@@ -118,12 +118,12 @@ Smallest first. If no fix branch is left, say so and stop.
 ## 2. The run branch
 
 1. Stamp: `date +%Y%m%d-%H%M`. Run branch `bbq/run-<stamp>`.
-2. `git worktree add -b bbq/run-<stamp> ../<repo-dir>-bbq-run-<stamp> <base>`.
+2. Local mode: first note the commit the run starts from,
+   `git rev-parse <base>`. This is the run base; use it in place of
+   `<base>` in step 3, and the local merge rule checks against it.
+3. `git worktree add -b bbq/run-<stamp> ../<repo-dir>-bbq-run-<stamp> <base>`.
    Install what the tests need there and copy gitignored config like `.env`
    from the main checkout. This is the run worktree.
-3. Local mode: note the commit the run starts from (`git rev-parse <base>`
-   right after step 2). This is the run base; the local merge rule checks
-   against it.
 
 ## 3. Check each fix, one at a time
 
@@ -132,7 +132,10 @@ attempt): the one `git worktree list` shows for the branch. In GitHub mode,
 `git merge --ff-only origin/<branch>` in it first; if there's none,
 `git worktree add -B <branch> ../<repo-dir>-issue-<n> origin/<branch>`, so
 commits made there land on the local branch and `git push origin <branch>`
-sends them. In local mode, if there's none,
+sends them. If a local branch of that name already exists with commits
+`origin/<branch>` doesn't have (`git merge-base --is-ancestor <branch> origin/<branch>`
+fails, e.g. one kept from local mode before the repo got its GitHub repo),
+don't reset it: leave this fix out of the run and tell me. In local mode, if there's none,
 `git worktree add ../<repo-dir>-issue-<n> <branch>`; commits made there are
 on the fix branch already.
 
@@ -297,7 +300,7 @@ No push, no PR, no CI. The run branch stays local.
      `status_note: bbq/run-<stamp>` and `updated`. Change only the front
      matter; log entries go on `<default>`.
    - commit them on the run branch, staging only the files you wrote:
-     `git add .bbq/runs/<stamp>.md <the bug files> && git commit -m "Bug BBQ: run <stamp>, fixes #a, #b" -- .bbq/`
+     `git add .bbq/runs/<stamp>.md <the bug files> && git commit -m "Bug BBQ: run <stamp>, fixes #a, #b" -- .bbq/runs/<stamp>.md <the bug files>`
    If this commit fails, or the checks after it in "Committing tracker
    changes" find changes a hook made, the run can't be merged: say so first
    thing in the report.

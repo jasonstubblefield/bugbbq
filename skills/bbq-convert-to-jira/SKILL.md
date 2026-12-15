@@ -50,7 +50,10 @@ Stop and tell me if the Atlassian tools aren't available.
      has a `Fixes #<number>` line (`gh pr list --state open --json number,body --limit 100`;
      a Bug BBQ run PR has one per fix in it).
      List those as skipped; they're about to be fixed anyway.
-   - **Review run**: ask. I'll answer with issue numbers, ranges or `all`
+   - **Review run**: ask. In local mode, first leave out bugs held by an
+     unmerged run branch (`Work in flight`) and list them: their
+     `status: fixed` is waiting on that branch, and moving them would
+     conflict with it. I'll answer with issue numbers, ranges or `all`
      (e.g. `12, 15-18`). If there are 4 or fewer, use AskUserQuestion with
      multiSelect instead.
 

@@ -204,8 +204,12 @@ a `status_note`). Commit your edits before the next Bug BBQ run.
   files out of your commits and say so in the report. Don't commit it for
   me and don't overwrite it.
 - **Where**: in the main checkout, on `<default>`, with a commit limited to
-  `.bbq/`, so nothing else I've staged or changed goes in with it:
-  `git add <the files you wrote> && git commit -m "<message>" -- .bbq/`
+  the files you wrote, all under `.bbq/`, so nothing else I've staged or
+  changed goes in with it:
+  `git add <the files you wrote> && git commit -m "<message>" -- <the same files>`.
+  Never a bare `git commit -- .bbq/`: that would take any edit of mine
+  under `.bbq/` too. If one of the files you wrote also has an edit of mine
+  (the check above), leave that batch uncommitted and say so.
 - **One commit per batch**, not per line: e.g. `Bug BBQ: file 4 bugs`,
   `Bug BBQ: fix notes for #3, #5`, `Bug BBQ: gate notes for #4`.
 - **On the run branch only**: changes that should become true only when the
@@ -361,9 +365,14 @@ The fix branches bbq-review-fix-prs checks.
   - **At the start of each run**, before collecting bugs or fix branches:
     - **Leftover attempts**: a `fix/issue-<n>-*` branch with no fix note in
       the bug's log, whose newest log entry is a `Bug BBQ attempt:` note newer
-      than the branch's last commit, was left by an attempt whose cleanup
-      didn't finish. Clean it up as above, unless its worktree is at
-      `../<repo-dir>-issue-<n>` (mine, from a `--review` fix): leave that one.
+      than the branch's last commit, may be left by an attempt whose cleanup
+      didn't finish, or it may be mine. Delete it only when nothing can be
+      lost: `git merge-base --is-ancestor <branch> <default>` succeeds (no
+      commits of its own), and its worktree, if any, isn't at
+      `../<repo-dir>-issue-<n>` and has no uncommitted changes
+      (`git worktree remove <path>` without `--force`, then
+      `git branch -d <branch>`). Otherwise leave it and list it in the
+      report.
     - **Merged runs**: for each branch in
       `git branch --list 'bbq/run-*' --merged <default>`, read its run
       file's `Fixes #<n>` lines. For each of those bugs' fix branches, only

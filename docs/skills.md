@@ -120,7 +120,7 @@ result (suite, merged or not).
 
 **Who commits what.** Only the skill you ran writes `.bbq/`, never a fix
 subagent. Its tracker commits go on your current branch in the main checkout
-and are limited to `.bbq/` (`git commit -- .bbq/`), one per batch, with your
+and are limited to the `.bbq/` files they wrote (`git commit -- <those files>`), one per batch, with your
 git hooks running. If `.bbq/` already has uncommitted changes when a run
 starts, the run stops rather than commit them; changes of yours that appear
 later in a run are left out of its commits and reported. If a hook fails,
@@ -146,7 +146,8 @@ branch can't be identified for sure, it's kept and reported instead.
 Fix branches on a run branch stay until that run branch is merged. If the
 skill merged it (`--merge`), it cleans up right away; if you merged it
 yourself, the next run does. Either way, a fix branch is deleted only if all
-its commits landed and its worktree has no uncommitted changes, and the
+its commits landed and its worktree has no uncommitted changes (a leftover
+from an interrupted attempt likewise only if it has no commits of its own), and the
 merged run branch is deleted with it. If you delete an unmerged run branch,
 its fixes go back to waiting for the next `/bbq-review-fix-prs`.
 
