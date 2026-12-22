@@ -4,6 +4,9 @@ description: Run the whole Bug BBQ pipeline unattended. Find bugs in the code (a
 argument-hint: "[directory or files] [site url] [--browser playwright|chrome|safari] [--merge] [--review] [--local|--github]"
 disable-model-invocation: true
 allowed-tools: >-
+  Bash(python3 -B "${CLAUDE_SKILL_DIR}/../bbq-fix-bugs/scripts/tracker.py" *),
+  Bash(python3 -B "${CLAUDE_SKILL_DIR}/../bbq-fix-bugs/scripts/worktree.py" *),
+  Bash(python3 -B "${CLAUDE_SKILL_DIR}/../bbq-fix-bugs/scripts/gate.py" *),
   Skill(code-review), Bash(gh auth status:*), Bash(gh api user:*), Bash(gh label list:*),
   Bash(gh label create:*), Bash(gh issue list:*), Bash(gh issue view:*),
   Bash(gh issue create:*), mcp__playwright__browser_navigate,
@@ -35,19 +38,29 @@ allowed-tools: >-
   Bash(gh pr list:*), Bash(git status:*), Bash(git fetch:*), Bash(git ls-remote:*),
   Bash(git rev-parse:*), Bash(git worktree add:*), Bash(git worktree list:*),
   Bash(git worktree remove:*), Bash(git branch:*), Bash(git diff:*), Bash(git log:*),
-  Bash(git add:*), Bash(git commit:*), Bash(git push -u origin fix/issue-:*),
-  Bash(git push origin --delete fix/issue-:*), Bash(gh pr create:*),
+  Bash(git add:*), Bash(git commit:*), Bash(git push -u origin fix/issue-*),
+  Bash(git push origin --delete fix/issue-*), Bash(gh pr create:*),
   Bash(gh pr merge:*), Bash(gh pr checks:*), Bash(gh run list:*), Bash(gh run view:*),
   Bash(gh run watch:*), Bash(gh pr view:*), Bash(gh pr diff:*), Bash(gh pr ready:*),
   Bash(gh pr edit:*), Bash(gh pr comment:*), Bash(gh pr update-branch:*),
-  Bash(gh issue reopen:*), Bash(git push origin fix/issue-:*),
-  Bash(git push origin bbq/:*), Bash(git push -u origin bbq/:*),
-  Bash(git branch -D fix/issue-:*), Bash(git branch -D bbq/:*), Bash(git merge:*),
+  Bash(gh issue reopen:*), Bash(git push origin fix/issue-*),
+  Bash(git push origin bbq/*), Bash(git push -u origin bbq/*),
+  Bash(git branch -D fix/issue-*), Bash(git branch -D bbq/*), Bash(git merge:*),
   Bash(git revert:*), Bash(git restore:*), Bash(date:*),
   Read, Write(./.bbq/**), Edit(./.bbq/**), Write(../*-bbq-run-*/.bbq/**),
   Edit(../*-bbq-run-*/.bbq/**), Bash(git remote:*), Bash(git show:*),
-  Bash(git merge-base:*), Bash(git checkout -b fix/issue-:*)
+  Bash(git merge-base:*), Bash(git checkout -b fix/issue-*)
 ---
+
+Read [runtime.md](../bbq-fix-bugs/runtime.md) first, relative to this skill.
+Use its argument, approval, isolation and tool rules throughout. If it or
+its helpers are missing, stop and update all six skills together.
+
+Claude Code only, when the path is expanded, keep the exact quoted path
+in `python3 -B "${CLAUDE_SKILL_DIR}/../bbq-fix-bugs/scripts/tracker.py" mode`
+and append any tracker flag. Use that same directory for other helpers.
+
+Arguments: `[directory or files] [site url] [--browser playwright|chrome|safari] [--merge] [--review] [--local|--github]`
 
 Run every Bug BBQ stage in order: find, fix, then gather every fix that
 passes its checks into one PR (GitHub mode) or one local run branch (local
@@ -55,7 +68,8 @@ mode). Invoking this skill is my go-ahead for everything the stage skills do
 in their unattended mode: in GitHub mode filing issues, pushing branches,
 commenting on issues and opening that one PR; in local mode filing bugs and
 notes in `.bbq/` and committing fix and run branches locally, with nothing
-pushed. It merges the run only if I pass `--merge`.
+pushed. In unattended mode, merging requires `--merge`. In review mode,
+wait for my explicit merge choice even if I supplied that flag.
 
 ## How the stages run
 
@@ -63,37 +77,37 @@ The stage skills are installed next to this one. For each stage, read that
 skill's `SKILL.md` (e.g. `../bbq-find-bugs/SKILL.md`) and follow it in full,
 including the files it points to. Don't work from memory of what a stage does.
 
-Before starting, check that the four stage skills (`bbq-find-bugs`,
-`bbq-find-ui-bugs`, `bbq-fix-bugs`, `bbq-review-fix-prs`) are all there and
-each `SKILL.md` has a `## Mode` section. If one is missing or has no `## Mode`
-section, it's from an older Bug BBQ that asks before every step and doesn't
-know this pipeline. Also check that `../bbq-fix-bugs/tracker.md` exists; if
-it doesn't, the stage skills are from before local mode. Either way, stop
-before doing anything and tell me which ones, and that all six skills need
-updating together (the README's "Upgrading from an earlier version" says
-how).
+Before any writes, check all four stages (find, find UI, fix and review)
+for their `## Mode` sections and runtime.md links. Verify tracker.md,
+proof.md, filing.md, browsers.md, verify-ui-fix.md and the shared scripts
+exist in the installed folders. On a missing or stale dependency, stop
+and identify it. Update all six skills together using the README.
+
+Do runtime.md's "Sandbox access" check once, for everything the whole
+pipeline needs, and stop here if that access can't be had. A run that can
+file bugs but not commit or branch leaves half its work behind.
 
 Then follow "Choose the mode" in `../bbq-fix-bugs/tracker.md`, once for the
 whole run. It stops the run if `gh` isn't logged in for a GitHub repo, and
 in GitHub mode tells you to mention any open bugs in a local ledger. Pass
-the mode to every stage as `--github` or `--local`, so the stages don't
-choose again. If it printed the "GitHub can't find" line, that stays the
+the resolved tracker result, access result and review choice to every
+stage. If it printed the "GitHub can't find" line, that stays the
 first line of your output.
 
 - **Unattended (default)**: run every stage in its unattended mode. Don't ask
-  me anything between stages. When a stage's instructions say to stop (no
-  browser, nothing to fix), that ends the stage, not the run: note it and go
-  on to the next one.
-- **Review (`--review` in $ARGUMENTS)**: run every stage in its review mode,
+  me anything between stages. An empty stage or unavailable browser ends that stage only.
+  Tracker, authorization or installation failures stop the run.
+- **Review (`--review` in the run arguments)**: run every stage in its review mode,
   so I approve each issue, each fix and what happens to the PR.
 
-From $ARGUMENTS: anything that starts with `http://` or `https://` is the site
-URL, `--browser <name>` goes to the UI scan, `--merge` goes to the ship stage,
-`--local` and `--github` are used by "Choose the mode" above, and the rest is
-the code target.
+Remove `--review`, `--local`, `--github` and `--merge` from the code target.
+Pass a supplied HTTP(S) URL to the UI scan and `--browser <name>` to both
+UI scanning and fix verification. Pass merge intent only to shipping.
+Treat remaining paths as the code target. Use explicit stage inputs when
+reading sibling files. Don't reinterpret the original arguments per stage.
 
-Skip each stage's own final report and worktree cleanup questions; keep its
-results for the one report at the end.
+Consolidate stage reports. Keep every approval, including cleanup choices,
+and all warnings. Never advance past a pending decision.
 
 ## 1. Find
 
@@ -105,7 +119,8 @@ Bugs filed here are picked up below along with any that were already open.
 
 ## 2. Fix
 
-Follow `bbq-fix-bugs`. It takes every open `bug` + `agent-found` bug with no
+Follow `bbq-fix-bugs`. In review mode I select one bug and approve its
+fix. In unattended mode it takes every open `bug` + `agent-found` bug with no
 work in flight and tries left, and pushes (GitHub) or keeps (local) a fix
 branch for each one it fixes.
 
@@ -130,8 +145,7 @@ One report for the whole run:
   state (ready for review, draft with CI pending or red, waiting for me,
   merged), then a table of bug, outcome (in the run / left out and why /
   skipped / failed / reverted), proof check, UI check result
-- **Deploy**: only with `--merge` in GitHub mode, the result of the deploy
-  run
+- **Deploy**: after any confirmed GitHub merge, the matching deploy result
 - **Tracker** (local mode): the `.bbq/` commits made, and any tracker
   changes left uncommitted and why
 - **Needs me**: the PR or run branch to review, then everything still open,

@@ -64,7 +64,7 @@ for some users; **low** is cosmetic, minor, or only seen in a rare case.
    - **Unattended run**: don't ask. If a bug that `Find duplicates` counts
      already describes the same bug, don't file; note it as
      `duplicate of #<n>`. Otherwise file it.
-   - **Review run**: ask with AskUserQuestion, one bug per question. Make the
+   - **Review run**: ask using runtime.md, one bug per question. Make the
      question stand on its own, since the dialog may be all I can see: the
      exact title it will be filed with, the Summary paragraph, severity, where
      it is, and any near-match bug numbers. Options:

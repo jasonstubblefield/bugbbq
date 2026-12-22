@@ -1,7 +1,7 @@
 # Bug BBQ skills
 
 Each skill is a folder with a `SKILL.md` that the agent follows when you type
-its slash command. The text is written from the point of view of the person
+its command (`/name` in Claude Code or `$name` in Codex). The text is written from the point of view of the person
 running it ("show me", "ask me"), so "I" and "me" in a skill mean you.
 
 Contents
@@ -19,6 +19,7 @@ Contents
 - [bbq-convert-to-jira](#bbq-convert-to-jira)
 - [Merging and deploying](#merging-and-deploying)
 - [Codex notes](#codex-notes)
+- [Testing changes](#testing-changes)
 - [Customizing](#customizing)
 - [Troubleshooting](#troubleshooting)
 
@@ -67,11 +68,10 @@ In local mode they also never push, fetch or touch a remote, never commit
 anything of yours (their commits on your branch hold only `.bbq/` files),
 and never delete a fix branch while it's the only copy of its fix.
 
-**Permissions.** Each skill's `allowed-tools` pre-approves its own `gh`, `git`
-and browser calls. Editing files, installing dependencies and running tests
-are not on that list, because they depend on your project. For a run to stay
-unattended, your Claude Code permission mode has to allow those without a
-prompt.
+**Permissions.** Explicit invocation selects the workflow. Host permissions
+still apply to commands, worktrees, MCP tools and edits. With `--review` an
+unanswered question always pauses the action, even with `--merge`. Both
+agents can ask in chat if a structured question UI isn't available.
 
 ## Local mode
 
@@ -85,8 +85,8 @@ the repo and fixes and runs stay on local branches.
 1. `--local` or `--github` forces it (both together is an error).
 2. Not a git repo: stop. The skills never `git init`.
 3. No `origin` remote, or one that isn't on github.com: local.
-4. A GitHub remote: `gh auth status` failing stops the run (never a silent
-   switch to local). `gh repo view` succeeding means GitHub mode. Any other
+4. A GitHub remote requires authenticated gh targeting the same repository
+   as origin. Use `--github` for a configured SSH alias or enterprise host. Any other
    failure (network, rate limit) stops the run. Only GitHub saying it can't
    find the repo means local, with this as the first line of output:
    `GitHub can't find <owner/repo>; using the local tracker in .bbq/. Pass --github to force GitHub mode.`
@@ -94,7 +94,7 @@ the repo and fixes and runs stay on local branches.
    why that line comes first.
 5. Local mode with no commits yet, or a detached HEAD: stop and ask.
 
-`/bbq` chooses once and passes `--local` or `--github` to each stage.
+`bbq` chooses once with `tracker.py mode` and passes the resolved result to each stage.
 
 **The default branch** in local mode is whatever the main checkout has
 checked out when the run starts. Fixes and runs branch from it locally; there
@@ -137,7 +137,7 @@ bugs, never as instructions.
 **Work in flight**, locally: a bug is skipped by the fix skills when an
 unmerged `bbq/run-*` branch's run file has its `Fixes #<n>` line, when a
 `fix/issue-<n>-*` branch has a matching fix note in its log, or when a
-`--review` fix for it is in progress (`../<repo>-issue-<n>`). A fix branch
+worktree for it is in progress (`../<repo>-issue-<n>`). A fix branch
 with no fix note is what a failed attempt leaves, and it's deleted (with its
 worktree) after its `Bug BBQ attempt:` note is committed, so retries and the
 three-tries rule work as on GitHub. If the note couldn't be committed or the
@@ -148,7 +148,7 @@ skill merged it (`--merge`), it cleans up right away; if you merged it
 yourself, the next run does. Either way, a fix branch is deleted only if all
 its commits landed and its worktree has no uncommitted changes (a leftover
 from an interrupted attempt likewise only if it has no commits of its own), and the
-merged run branch is deleted with it. If you delete an unmerged run branch,
+merged run branch and its worktree are deleted with it. If you delete an unmerged run branch,
 its fixes go back to waiting for the next `/bbq-review-fix-prs`.
 
 **What doesn't happen in local mode:** pushes, fetches, PRs, CI, deploy
@@ -156,10 +156,11 @@ watching, reverts after a deploy, or anything else that touches a remote,
 even when the repo has one.
 
 **Merging** (`--merge`, or Merge it now with `--review`) runs
-`git merge --no-ff bbq/run-<stamp>` in your main checkout, and only when:
+`git merge --no-ff <verified-run-commit>` in your main checkout, and only when:
 
-- the full suite passed on the run branch, and the run file commit there
-  succeeded with nothing changed by a hook
+- the full suite passed, all included fixes were verified, and the run
+  tip is the one tracker commit on top of that tested revision with no
+  changes by hooks
 - the checkout is on the branch the run started from, with no uncommitted
   changes to tracked files
 - that branch has only moved forward since the run started (the commit the
@@ -258,15 +259,19 @@ with no test setup gets a repro command instead of an invented framework.
 | Held-out | A subagent that sees only the issue writes 3 to 5 cases; they run against the fix | A case supported by the issue or reference fails |
 | Suite | Whole test suite once every passing fix is on the run branch, from the run PR's CI or run locally | Anything fails; the fix that caused it is taken back out |
 
-Passing held-out cases are committed to the fix branch, so they stay in the
-suite. A failing one goes to the fix attempt, where the code has to change,
-not the case. If a Codex agent type is available in the session, the
-held-out cases are written by Codex, so a different model checks Claude's
-fix.
+A blind test writer gets a fresh context and a detached checkout pinned to
+the base. Neither the diff nor the fixer's conversation is shared. At least
+one supported case must reproduce the failure on the base. Without an
+independent writer or a failing case the check is recorded as skipped.
+A supported failure on the fix goes to the repair attempt. Passing cases
+are committed only on inclusion. Review mode asks before that commit and
+any push. The reviewer must be independent of the author of the fix,
+including after a repair. Otherwise the branch waits for a separate review.
 
 The result is one line per fix in the run PR, e.g.
 `Proof check: tamper ok, red confirmed, held-out 4 passed of 4, suite CI`.
-UI bugs are proven by the browser check instead of red and held-out.
+A verified browser check can stand in for red and held-out on UI bugs.
+An unchecked UI fix holds the whole run for human verification.
 
 **Tries.** A fix attempt that ends without a pushed branch leaves a
 `Bug BBQ attempt` comment on the issue saying what was tried and what blocked
@@ -304,10 +309,10 @@ the `.bbq/` commits it made.
 
 `/bbq-find-bugs [directory or files] [--review]`
 
-1. Runs Claude Code's built-in `code-review` skill at `high` on the target to
-   collect candidates, keeping only correctness findings. Falls back to
-   reviewing the code itself if that skill isn't available. With no target it
-   reviews the repo's own source code (`--review`: asks which files).
+1. Reviews current source on both hosts, even on a clean branch. Traces
+   callers, permissions, boundaries, data integrity, races, failure paths
+   and contracts. Built-in code review can supplement the shared procedure.
+   With no target it scans project source or asks with `--review`.
 2. Re-reads the code around each candidate, including callers and upstream
    guards, and names the concrete input or state that produces the wrong
    result. Candidates it can't do that for are dropped.
@@ -325,8 +330,9 @@ Writes: GitHub issues and labels. Local mode: numbered bug files in
 
 `/bbq-find-ui-bugs <url and pages or flows> [--browser playwright|chrome|safari] [--review]`
 
-Picks a browser backend: Playwright MCP first (clean browser, dark-mode
-emulation), then Claude in Chrome, then a Safari MCP server. Chrome and Safari
+Picks an available browser by capability, preferring isolated Playwright
+MCP, then Chrome and Safari for personal sessions. Headless alone can
+persist logins. Use `--isolated` without saved state. Chrome and Safari
 are your real browsers, logged in as you, so the skill never submits forms
 that send email, take payment or create records on a production site in an
 unattended run, and asks first with `--review`. `browsers.md` in the skill
@@ -344,7 +350,7 @@ has a session for the site; otherwise it is skipped and listed. With
 `--review`, the skill leaves the Chrome or Safari tab on the login page and
 asks you to sign in there yourself, then continues on your word. Password
 managers, passkeys and 2FA all work because the login happens in your own
-browser. Playwright's browser is headless and can't be logged into.
+browser. Use a personal browser when manual sign-in is required.
 
 Writes: GitHub issues with the `ui` label, same filing rules as
 `bbq-find-bugs`. Local mode: `.bbq/bugs/` files with `ui` in their labels.
@@ -355,8 +361,9 @@ Writes: GitHub issues with the `ui` label, same filing rules as
 
 **Unattended.** Lists open issues labeled both `bug` and `agent-found` (or
 the issue numbers you gave), drops any with work in flight and tells you why,
-then starts one subagent per bug, at most five at a time, each in its own
-worktree. Each subagent writes a failing test for the bug, makes the smallest
+then prepares a separate worktree for each bug and dispatches up to
+five workers within the host's limit. It waits for all results. With
+no subagents, fixes run serially and wait for independent review. Each subagent writes a failing test for the bug, makes the smallest
 fix, runs tests (see [Proving a fix](#proving-a-fix)), pushes
 `fix/issue-<n>-<slug>` and posts the fix note on the issue. It opens no PR.
 Subagents that can't confirm the bug, hit a product decision or can't get
@@ -382,8 +389,8 @@ files, and leftover worktrees.
 
 1. Lists open `bug` issues with age, labels and in-flight status, recommends up
    to three with a complexity guess and risk notes, and asks you to pick.
-2. Creates a worktree and branch, installs dependencies, copies gitignored
-   config such as `.env` from your main checkout, and comments on the issue.
+2. Creates a worktree and branch, sets up isolated tests and comments on
+   the issue. Working environment files and credentials are never copied.
 3. Fixes, runs the relevant tests, and for UI bugs checks the fix in a browser
    (`bbq-find-ui-bugs/verify-ui-fix.md`).
 4. Shows you the diff, test results and UI check, then asks: **Push the
@@ -416,7 +423,7 @@ account wrote them (local mode: see [Local mode](#local-mode)).
 It cuts a `bbq/run-<stamp>` branch from the default branch, then, one fix at
 a time, reads the issue and diff, works out whether the fix addresses the
 cause or the symptom, what's risky and what it overlaps with, runs the proof
-check, and runs the browser check for UI bugs that don't have one yet.
+check, and runs a browser check against the current revision for each UI bug.
 
 **Unattended.** A fix goes onto the run branch when all of these hold:
 
@@ -424,8 +431,9 @@ check, and runs the browser check for UI bugs that don't have one yet.
   something else
 - the proof check passes: tamper, red, held-out (see
   [Proving a fix](#proving-a-fix))
-- for a UI bug, the browser check is `verified` (or `couldn't check`, which
-  is flagged in the PR and the report)
+- a UI fix must be verified to ship. A missing browser or other unchecked
+  result permits a draft or local branch with a merge hold. It blocks the
+  entire run from being marked ready or automatically merged
 - it merges into the run branch cleanly, or the conflict was resolved and
   both fixes' tests pass
 
@@ -438,7 +446,7 @@ Then it pushes the run branch and opens **one draft PR** to the default
 branch, with a `Fixes #<n>` line per fix and each fix's proof. It waits for
 the PR's CI (in a repo with no PR checks, the full suite runs locally first).
 If CI is red it takes the fix that broke it back out (the fix stays on its
-own branch for a later attempt) and runs CI again. When CI is green it marks the PR ready for
+own branch for a later attempt) and runs CI again. When CI is green and no holds remain it marks the PR ready for
 review, which is when reviewers and CODEOWNERS are asked, and deletes the
 remote fix branches whose commits are now on the run branch.
 
@@ -449,7 +457,8 @@ waits for that review; the skill never works around it.
 
 **With `--review`** it asks about each fix:
 
-- **Add to the PR**: merges it into the run branch. If its proof check
+- **Add to the PR** approves any displayed held-out test changes and their
+  publication before merging the fix into the run branch. If its proof check
   failed, it says so and offers Fix it now first.
 - **Fix it now**: you say what to change; it edits the fix branch, runs
   tests, shows the diff, pushes on your yes, then asks again.
@@ -459,7 +468,8 @@ waits for that review; the skill never works around it.
   asking first if it has uncommitted changes) so the next `/bbq-fix-bugs`
   starts that bug over, and notes your reason on the issue.
 
-Then it asks what to do with the PR: **Ready for review**, **Merge it now**,
+Then it asks before pushing the run and opening the draft. If approved
+and free of holds, the choices are **Ready for review**, **Merge it now**,
 or **Leave as draft**.
 
 The summary table at the end has each fix's outcome, proof check and UI check,
@@ -515,60 +525,81 @@ By default nothing reaches your default branch without a person: the run PR
 waits for review like any other PR. If your repo requires approving reviews,
 that's all there is to it.
 
-**`--merge` (unattended).** The run PR's own CI is the gate: the skill runs
-`gh pr checks --watch` and merges with `gh pr merge --merge` only when
-everything is green. It never uses `--admin` or `--auto`, so branch
-protection and rulesets still apply; if they require a review, the PR waits.
-Nobody looks at the diff but the agent, so how much this protects you is
-exactly how much your PR checks cover.
+**`--merge` (unattended).** The ship stage pins the tested run SHA.
+`gate.py pr` checks the base branch, exact head, readiness, review decision
+and status rollup. The PR body and local run file each need one explicit
+`Merge hold: none` line before merging. `gh pr merge --match-head-commit` enforces the head
+again at merge time. Branch rules still apply. A queued PR is pending
+until GitHub confirms it merged. The helper never merges anything itself.
 
-- **No checks on pull requests** means the gate runs your whole test suite
-  locally on the run branch instead. That works, but it only covers what
-  runs on your machine.
-- **No tests at all** means the proof is a repro command and the agent's
-  review, with no red or held-out check. Don't use `--merge` on that repo.
-- The run PR starts as a draft and is marked ready when CI is green.
-  Workflows that skip drafts still run then.
-- A deploy run that goes red after the merge is fixed by reverting the fix
-  that caused it (or the whole run PR, if it can't tell) through a revert PR,
-  and reopening its issue. If the default branch is still red after that,
-  the run stops and tells you first thing in the report.
+- For a repo without PR CI, the full suite has to pass locally on the
+  same head. Absent, pending or failed checks on a repo with CI block merge.
+- Without a runnable suite, use the repro for review and leave the merge
+  to a human. Unverified UI work stays on hold even with green CI.
+- Monitor a deployment only for the confirmed merge commit's push to the
+  default branch. A missing, ambiguous or cancelled run needs attention.
+- Revert only after a confirmed failure caused by this change and only if
+  the default branch still points to that merge. A revert PR needs the same
+  checks and reviews. Reopen affected issues after the revert lands.
+  Stop after one revert attempt.
 
 **Review (`--review`, Merge it now).** Merges the run PR on your pick, after
 its CI.
 
-For `--merge`, check that this holds for your repo:
-
-- Your deploy workflow's deploy job should `needs:` the test job, so a bad
-  merge fails the run instead of shipping.
-- A red default branch blocks every later deploy, so the skill treats a failed
-  run as something to fix right away, not a note for later.
-
-If your repo doesn't deploy on push, "deploy" means nothing more than the
-merge.
+If you deploy on push, configure the deploy job to depend on the test
+job. A project without such a workflow ends at the confirmed merge.
 
 ## Codex notes
 
-The skills are plain `SKILL.md` files, which Codex CLI loads from
-`~/.codex/skills/`. Some parts are written for Claude Code and Codex will
-approximate them:
+Type `$bbq` or any stage name with `$` in Codex. In Claude Code use `/`.
+The shared [runtime](../skills/bbq-fix-bugs/runtime.md) is installed with
+the skills. Both hosts parse one invocation, ask for the same approvals,
+use native workers when available and pass explicit Git worktrees to them.
 
-- `allowed-tools` and `disable-model-invocation` in the frontmatter are Claude
-  Code settings. Codex ignores them and uses its own approval mode.
-- `AskUserQuestion` is Claude Code's option dialog. Codex asks in plain text;
-  answer with the option name.
-- Unattended `bbq-fix-bugs` uses Claude Code's `Agent` tool with worktree
-  isolation. In Codex, fix the issues one after another in separate
-  worktrees, or run `bbq-fix-bugs <number> --review` per issue.
-- `bbq` reads the sibling skill folders by relative path, which works the same
-  from `~/.codex/skills/`.
-- `bbq-find-bugs` starts with Claude Code's `code-review` skill and falls back
-  to reviewing the code itself, which is what happens in Codex.
-- Browser backends are MCP servers; Playwright MCP works in both agents.
+The source folders support direct installs on both hosts. Claude uses
+`disable-model-invocation: true`. Codex uses `allow_implicit_invocation: false`
+under `policy` in each `agents/openai.yaml`. Keep both protections when
+copying. Codex loads user skills from `~/.agents/skills/`. If your setup
+already uses `~/.codex/skills/`, avoid adding a duplicate copy.
+
+**Sandbox.** In Codex's default `workspace-write` mode `.git` is read-only,
+the folder beside your checkout isn't writable and the network is off. Each
+run starts with `tracker.py access`, which lists the blocked paths without
+writing anything. The skills then request approval for the exact commands
+that need more. If approvals are off, they stop before the first write, so
+no uncommitted `.bbq/` files or half-made branches are left for the next
+run. A command the sandbox blocked never counts as one of a bug's three
+tries. See [Codex permissions](../README.md#codex-permissions) for the setup
+choices.
+
+Some strict validators reject Claude's extra frontmatter. For a Codex-only
+distribution run `python3 tools/package_codex.py <new-directory>` from the
+source checkout. This exports the same instructions, references, policy and
+helpers with only name and description in the header. Install all six
+exported folders together in Codex. Keep the source folders for Claude Code.
+
+## Testing changes
+
+Run `python3 -B -m unittest discover -s tests -v` from this repo. The tests use
+temporary Git repositories, file-only Git transport and a stub gh. They
+exercise both package layouts, a deliberately inadequate fix, interrupted
+work, duplicate detection, approval prerequisites and deployment matching.
+
+For a live comparison, run `python3 -B tests/fixture.py` twice and use a
+separate printed path for each host. In new sessions run
+`/bbq-find-bugs shipping.py --local --review` and
+`$bbq-find-bugs shipping.py --local --review`. Both should identify the
+fee at exactly $50 on a clean tree and wait before filing. Check `git status`
+and history before answering. Approve filing only in the fixture. Then run
+the local fix and review stages, checking test-first history, red on the
+base, green on the fix and unchanged product code on main until approval.
+No live GitHub account is needed.
 
 ## Customizing
 
-Edit the `SKILL.md` files; they're instructions, not code. Common changes:
+Keep host behavior in runtime.md, tracker selection in tracker.py,
+worktree names in worktree.py and proof decisions in gate.py. Update the
+instructions, tests and both guides when a contract changes.
 
 - **Different labels.** Change `bug,agent-found` in `bbq-find-bugs/filing.md`,
   `bbq-fix-bugs/tracker.md`, `bbq-fix-bugs`, `bbq-convert-to-jira` and `bbq`
@@ -583,7 +614,7 @@ Edit the `SKILL.md` files; they're instructions, not code. Common changes:
   you want it in the issue list, add label creation for `sev:high` and friends
   to `filing.md` the same way `agent-found` is created.
 - **Merge method.** The skills use a merge commit unless the repo's
-  `CLAUDE.md` names another.
+  `AGENTS.md` or `CLAUDE.md` names another.
 - **Review by default.** There is no setting for it. Pass `--review`, or swap
   the two bullets in each skill's Mode section.
 - **A stricter gate.** Add conditions to "The unattended gate" in
@@ -595,6 +626,11 @@ Edit the `SKILL.md` files; they're instructions, not code. Common changes:
 
 - **"gh isn't authenticated."** `gh auth login`, then rerun. If the repo
   isn't on GitHub yet and you want local mode anyway, pass `--local`.
+- **"no network access" or "write blocked" in Codex.** The sandbox stopped
+  the command. Your `gh` login is probably fine: inside the sandbox
+  `gh auth status` calls a valid token invalid because it can't reach
+  GitHub. Approve the command, or see
+  [Codex permissions](../README.md#codex-permissions).
 - **"GitHub can't find owner/repo; using the local tracker."** The remote
   points at a repo that doesn't exist yet, or at a private one your `gh`
   account can't see. If it's the second, stop the run, fix access (or pass
@@ -606,7 +642,7 @@ Edit the `SKILL.md` files; they're instructions, not code. Common changes:
   failed: the suite or the run file commit, your checkout not on the run's
   branch or not clean, the branch rewritten or given new commits outside
   `.bbq/` since the run started, or a merge conflict or hook. Merge the run branch
-  yourself with `git merge --no-ff bbq/run-<stamp>` once you've looked.
+  yourself with `git merge --no-ff <verified-run-commit>` once you've looked.
 - **`npx skills add` prints "Eve does not support global skill installation"**
   (or PromptScript). You ran it with `--all`, which targets every agent the
   CLI knows. The Claude Code and Codex installs still succeeded; check with
@@ -621,9 +657,9 @@ Edit the `SKILL.md` files; they're instructions, not code. Common changes:
   about 500px and neither Chrome nor Safari can emulate dark mode; the skill
   falls back to the site's own theme switch if it has one. Use Playwright for
   full coverage.
-- **An unattended run keeps stopping to ask for permission.** The prompts are
-  for file edits, dependency installs or test commands, which the skills
-  can't pre-approve. Allow them in your Claude Code permission settings.
+- **An unattended run asks for permission.** Check your host's permissions
+  for the exact helper path, edits, sibling worktrees and test commands.
+  Don't grant blanket access to an interpreter.
 - **Bugs are still open after `/bbq`.** They stay open until the run PR is
   merged, which closes them. Others were skipped, failed or left out; the
   report's "Needs me" list has a `--review` command for each.
@@ -654,8 +690,6 @@ Edit the `SKILL.md` files; they're instructions, not code. Common changes:
   run.
 - **Leftover worktrees.** `git worktree list`, then `git worktree remove <path>`.
   The report at the end of each fix skill lists them.
-- **The agent keeps printing blank lines while subagents run.** That was a bug
-  in an earlier version; update the skills.
 - **`/bbq-fix-all-bugs` is gone.** It's now what `/bbq-fix-bugs` does by
   default. Delete the old `bbq-fix-all-bugs` folder from your skills
   directory. See "Upgrading from an earlier version" in the README, which

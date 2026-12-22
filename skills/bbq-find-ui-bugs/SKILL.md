@@ -4,6 +4,7 @@ description: Scan a running site in Playwright, Chrome or Safari for real UI/fro
 argument-hint: "[url and pages/flows to scan] [--browser playwright|chrome|safari] [--review] [--local|--github]"
 disable-model-invocation: true
 allowed-tools: >-
+  Bash(python3 -B "${CLAUDE_SKILL_DIR}/../bbq-fix-bugs/scripts/tracker.py" *),
   Bash(gh auth status:*), Bash(gh repo view:*), Bash(gh label list:*),
   Bash(gh label create:*), Bash(gh issue list:*), Bash(gh issue view:*),
   Bash(gh issue create:*),
@@ -37,7 +38,17 @@ allowed-tools: >-
   mcp__safari-mcp__get_network_request, mcp__safari-mcp__set_viewport_size
 ---
 
-Scan $ARGUMENTS for real UI/frontend bugs. Ignore style nits, minor spacing,
+Read [runtime.md](../bbq-fix-bugs/runtime.md) first, relative to this skill.
+Use its argument, approval, isolation and tool rules throughout. If it or
+its helpers are missing, stop and update all six skills together.
+
+Claude Code only, when the path is expanded, keep the exact quoted path
+in `python3 -B "${CLAUDE_SKILL_DIR}/../bbq-fix-bugs/scripts/tracker.py" mode`
+and append any tracker flag. Use that same directory for other helpers.
+
+Arguments: `[url and pages/flows to scan] [--browser playwright|chrome|safari] [--review] [--local|--github]`
+
+Scan the requested site for real UI/frontend bugs. Ignore style nits, minor spacing,
 and cosmetic polish. Report only genuine defects.
 
 ## Choose the mode
@@ -55,19 +66,18 @@ are flags, not part of the URL or flows.
   bug that isn't a duplicate, then report. Where the steps below would need
   me (a login, a form that does something real), skip that page or step and
   list it in the report.
-- **Review (`--review` in $ARGUMENTS)**: ask before filing each issue, and ask
+- **Review (`--review` in the run arguments)**: ask before filing each issue, and ask
   me about logins and risky forms as described below.
 
-If no URL was given, use the site URL the repo's CLAUDE.md or README names. If
+If no URL was given, use the site URL the repo's AGENTS.md, CLAUDE.md or README names. If
 there isn't one, ask me in review mode; in an unattended run, stop and say a
 URL is needed.
 
 ## Pick a browser
 
-If $ARGUMENTS has `--browser playwright|chrome|safari`, use that one. Otherwise
+If the run arguments include `--browser playwright|chrome|safari`, use that one. Otherwise
 use the first one available, in this order:
-1. **Playwright** (`mcp__playwright__*`): a clean, separate browser, and the only
-   one that can emulate dark mode
+1. **Playwright** (`mcp__playwright__*`): prefer an isolated session with dark-mode emulation
 2. **Chrome** (`mcp__claude-in-chrome__*`): my real Chrome, with my sessions
 3. **Safari** (`mcp__safari-mcp__*`): my real Safari, with my sessions
 
@@ -76,28 +86,20 @@ account or admin URL, start with Chrome, then Safari, then Playwright. The
 real browsers already hold my sessions, and when they don't, I can log in
 there myself (see Logins).
 
-A tool can be listed as deferred rather than loaded. Load what you need with
-ToolSearch in one call, and treat a backend as available only if its tools
-load and its first call works (Chrome's extension or Safari's automation can be
-off). If one fails, fall back to the next and tell me which one you're using.
+Discover browser tools as in runtime.md. Test availability with a harmless
+first call. Prefer the explicit backend. If it fails, say why and use a
+compatible fallback only within the same privacy constraints. Never switch
+from an explicitly requested isolated session to a personal profile without
+approval. Match capabilities such as navigation, page reading, screenshots,
+viewport, console, network and media emulation independently. Report missing
+coverage. Codex may offer browser controls under other names.
 
-If Playwright isn't available:
-- **Chrome or Safari is available**: start the scan with it, but first print
-  this note, then carry on without waiting:
+If Playwright isn't available, give the command for the active host once.
+Continue with an available backend or stop the scan if none works. Never
+install dependencies or change the user's MCP configuration yourself.
 
-  > For better results, install Playwright MCP. It runs a clean, separate
-  > browser that doesn't act as your logged-in account, and it's the only one
-  > that can test dark mode:
-  >
-  > `claude mcp add -s user playwright -- npx -y @playwright/mcp@latest --browser chrome --headless`
-  >
-  > Then start a new session (or reconnect with `/mcp`). On a machine without
-  > Google Chrome, leave out `--browser chrome` and run
-  > `npx playwright install chromium` once.
-
-- **None is available**: stop. Tell me which of the three you tried and why
-  each failed, give me the same install instructions, and tell me to install
-  Playwright and rerun the scan. Don't install it yourself.
+- Claude Code: `claude mcp add -s user playwright -- npx -y @playwright/mcp@latest --browser chrome --headless --isolated`
+- Codex: `codex mcp add playwright -- npx -y @playwright/mcp@latest --browser chrome --headless --isolated`
 
 Read `browsers.md` in this skill's folder for the tool names for each step and
 for each backend's limits.
@@ -125,14 +127,13 @@ sign in):
   a session for the site, use that browser for those pages. Otherwise skip
   them and list them in the report as "needs a login, run with --review".
 - **Chrome or Safari, review mode**: hand the login to me. Leave the tab on the login page,
-  then ask with AskUserQuestion, telling me which browser and tab to use.
+  then ask using the runtime question method, telling me which browser and tab to use.
   Options: **Logged in, continue** (reload the page and carry on; if it's
   still the login page, ask once more) and **Skip pages that need a login**
   (scan what's public and list the skipped pages in the summary). I may use a
   password manager, passkey or 2FA in that window; that's fine, it stays in
   the browser.
-- **Playwright**: its browser has no sessions and I can't log into it (it's
-  usually headless). If Chrome or Safari is available, switch to it for the
+- **Playwright**: use an isolated context for public pages. If Chrome or Safari is available, switch to it for the
   pages that need a login, keep Playwright for the public pages and the
   dark-mode pass, and say in the summary which backend covered what. If
   neither is available, scan the public pages only, and list the pages that
@@ -176,7 +177,7 @@ account than the one I'm already using.
    you're acting as me, logged in as me.
 5. Dark mode: turn it on (or use the fallback in browsers.md), then revisit the
    home page and the main pages you covered. Look for unreadable text, invisible
-   icons and borders, and hard-coded white backgrounds. Switch back to light after.
+   icons and borders, and hard-coded white backgrounds. Restore the original theme after.
 6. Phone width: resize to 390x844, revisit the same pages, and open the mobile
    menu if there is one. Look for horizontal scroll, overlapping or unreachable
    controls, and a nav that won't open or close. Resize back after.
@@ -196,7 +197,7 @@ contains:
 - which browser it was found in (Chromium via Playwright, Chrome, or Safari)
 - reproduction steps (what I click, what breaks)
 - observed vs. expected, exact enough to test against
-- any console/network evidence you captured
+- relevant, redacted console/network evidence (omit secrets and personal data)
 
 At the end, also say which browser you used, any pass you couldn't do fully
 (dark mode, phone width), and the pages and forms you skipped and why.

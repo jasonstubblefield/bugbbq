@@ -16,48 +16,27 @@ tracker.md") instead of a command, and do its form for the run's mode.
 
 ## Choose the mode
 
-The first step of every skill, before anything else. Once per run.
+After runtime.md and its "Sandbox access" check, run `tracker.py mode [--local | --github]` once from
+the target repository. Pass only the explicit tracker flag, if any. Reject
+both flags together. When bbq supplies a resolved mode, reuse that result
+without running detection again. Use the returned `root`, `mode`, `default`
+and `base` throughout the run. In GitHub mode `repo` identifies the target.
+Keep all GitHub operations scoped to this repository. Verify origin and
+gh still agree before writes. Stop on errors, including an inaccessible
+remote, a mismatched gh target or no Git repository. Never initialize Git.
 
-1. **Flags.** `--local` in $ARGUMENTS: local mode. `--github`: GitHub mode,
-   after `gh auth status` (if it fails, stop and tell me). Both: stop and say
-   they can't be combined. Either flag skips the detection in steps 3 and 4
-   (but not the checks in steps 2 and 5). When
-   /bbq runs a stage, it passes the mode it chose this way, so stages don't
-   detect it again.
-2. **A git repo.** If `git rev-parse --is-inside-work-tree` fails, stop and
-   say this isn't a git repo. Don't `git init`.
-3. **The remote.** `git remote get-url origin`. No `origin`, or a URL that
-   isn't on github.com (`git@github.com:...`, `https://github.com/...`,
-   `ssh://git@github.com/...`): local mode.
-4. **A GitHub remote.**
-   - `gh auth status` fails: stop and tell me. Never fall back to local mode
-     here: that would start a `.bbq/` ledger that duplicates the repo's
-     issues.
-   - `gh repo view --json nameWithOwner` succeeds: GitHub mode.
-   - It fails because GitHub can't find the repo ("Could not resolve to a
-     Repository"): local mode. Make this the first line of your output:
-     `GitHub can't find <owner/repo>; using the local tracker in .bbq/. Pass --github to force GitHub mode.`
-     GitHub says the same for a private repo this account can't see, which
-     is why the line comes first.
-   - It fails for any other reason (network, rate limit): stop and say so.
-5. **Local mode needs a commit and a branch.**
-   - `git rev-parse HEAD` fails (no commits yet): stop and ask me to make a
-     first commit. Bugs are checked against committed code, and you never
-     commit my work for me.
-   - `git rev-parse --abbrev-ref HEAD` prints `HEAD` (detached HEAD): stop
-     and ask me to check out a branch.
-
-That sets three values the skills use:
-
-| | GitHub mode | Local mode |
-|---|---|---|
-| `<mode>` | `github` | `local` |
-| `<default>` | `gh repo view --json defaultBranchRef -q .defaultBranchRef.name` | the branch the main checkout has checked out now (`git rev-parse --abbrev-ref HEAD`) |
-| `<base>` (where fixes and runs start) | `origin/<default>` | `<default>` |
-| `<branch ref>` (to read, diff or merge a branch) | `origin/<branch>` | `<branch>` |
-
-In GitHub mode, `gh auth status` failing stops every skill. In local mode
-`gh` isn't used at all.
+- `--local` skips remote detection and gh entirely. Without a flag, a missing
+  or non-GitHub origin uses local mode. Local needs a commit and a branch.
+- A github.com origin requires authenticated gh. Explicit `--github`
+  also accepts a configured gh target on a custom host or SSH alias.
+  Verify that target before writes. Only a missing-repository
+  response during automatic detection can fall back to local. Print the
+  returned `notice` verbatim as the first output line. This can also mean
+  the account cannot see a private repo. Forced GitHub mode never falls back.
+- Local `<default>` is the starting branch. GitHub `<default>` comes from
+  the repo. `<base>` is `<default>` locally and `origin/<default>` on GitHub.
+  `<branch ref>` is `<branch>` locally and `origin/<branch>` on GitHub.
+  Resolve refs to full commit IDs before use. Stop on branch drift.
 
 ### What doesn't happen in local mode
 
@@ -79,8 +58,9 @@ nothing more is needed.
     20261214-1530.md
 ```
 
-**Bug numbers** are 4 digits in file names; the next one is the highest in
-`.bbq/bugs/` plus 1 (`0001` if there are none). The number plays the part of
+**Bug numbers** are 4 digits in file names; get the next integer with
+`tracker.py next` immediately before each write, zero-pad to at least four
+digits and create exclusively. Serialize filing through the coordinator. The number plays the part of
 the issue number everywhere: `#7` in skill text, branch `fix/issue-7-<slug>`,
 `Fixes #7` in a run file. The slug is a few words of the title, lowercase,
 joined with `-`.
@@ -164,6 +144,7 @@ fix>
 
 ### Result
 Suite: <passed locally|failed, and what>
+Merge hold: <none|reason requiring verification>
 Merged: <no, waiting for me | yes, into <default> at <commit>>
 ```
 
@@ -220,6 +201,11 @@ a `status_note`). Commit your edits before the next Bug BBQ run.
   different parts of the file, so merging the run branch normally doesn't
   conflict. If it does (I edited a bug's front matter by hand meanwhile),
   `git merge --abort`, keep the run branch and tell me.
+- **A commit the sandbox blocked** (`.git/index.lock`: `Operation not
+  permitted` or `Read-only file system`) isn't a hook failure. Request
+  approval for the same command per runtime.md and run it again. If it's
+  declined, leave the files uncommitted and give me the exact command,
+  since the next run stops on uncommitted `.bbq/` files.
 - **Hooks run** on these commits (never `--no-verify`). If a hook fails,
   leave the `.bbq/` changes uncommitted, carry on, and say so at the top of
   the report. After each commit, check that
@@ -261,12 +247,11 @@ mode the `title` of the 50 newest open bug files.
 
 ### Find duplicates
 
-- **GitHub**: `gh issue list --state all --search "<keywords>"`, with two or
-  three keyword sets (the symptom, the file or page, the component). An open
-  issue, or one closed in the last 30 days, counts.
-- **Local**: search titles and bodies in `.bbq/bugs/` for the same keyword
-  sets (the Grep tool, or read the files). An open bug, or one `fixed` or
-  `closed` with `updated` in the last 30 days, counts.
+Use `tracker.py duplicates <mode> "symptom words" "page" "component"`
+with two or three short queries. Read the returned candidates and compare
+the trigger and outcome. A keyword hit alone doesn't establish a duplicate.
+Check bugs filed during this run too. Open bugs and those closed or fixed
+within 30 days count. A failed search isn't evidence of no duplicates.
 
 ### File a bug
 
@@ -289,7 +274,7 @@ mode the `title` of the 50 newest open bug files.
 The fix note, an attempt note, a gate note, or any other comment a skill
 leaves on a bug.
 
-- **GitHub**: `gh issue comment <n> --body "<note>"`
+- **GitHub**: `gh issue comment <n> --body-file -` with the note on stdin
 - **Local**: append a log entry (heading as in "Local layout", then the rest
   of the note). Commit per batch, e.g. after every subagent in a wave has
   reported.
@@ -311,31 +296,17 @@ For bbq-convert-to-jira, after the bug is in Jira.
 
 ### Work in flight
 
-A bug with work in flight is skipped by the fix skills and by
-bbq-convert-to-jira.
+Run `tracker.py flight <mode>` once per batch from the main checkout.
+It maps bug numbers to reasons. Skip these bugs when starting a new fix
+or converting unattended. Recheck before acting after a delay.
 
-- **GitHub**: any of
-  - a remote branch: `git ls-remote --heads origin 'fix/issue-<n>-*'`
-  - an open PR whose body has a `Fixes #<n>` line
-    (`gh pr list --state open --search "<n> in:body" --json number,body`; a
-    Bug BBQ run PR has one per fix)
-  - a local worktree: `git worktree list` shows a path ending in
-    `-issue-<n>` or a branch `fix/issue-<n>-*`
-- **Local**: any of
-  - **an unmerged run branch holds it**: a branch from
-    `git branch --list 'bbq/run-*' --no-merged <default>` whose run file
-    (`git show bbq/run-<stamp>:.bbq/runs/<stamp>.md`) has a `Fixes #<n>`
-    line. Deleting that run branch takes the bug off it; its fix branch is
-    then waiting for review again (next item), and the next
-    /bbq-review-fix-prs gathers it into a new run.
-  - **a fix branch waiting for review**: a branch from
-    `git branch --list 'fix/issue-<n>-*'` with a `Bug BBQ fix: <that branch>`
-    entry in the bug's log.
-  - **a fix in progress**: a worktree at `../<repo-dir>-issue-<n>` (a
-    `--review` fix that hasn't been kept yet).
-
-  A fix branch without a fix note doesn't count: that's what a skipped or
-  failed attempt leaves, and `Clean up fix branches` removes it.
+- Both modes count worktrees on a matching fix branch or issue path.
+- GitHub also counts remote fix branches and open PRs with an exact
+  `Fixes #<n>` line or a matching fix branch as head.
+- Local also counts branches with a matching `Bug BBQ fix:` log heading
+  and unmerged runs whose manifest lists that bug. Dropping an unmerged
+  run releases its fixes for the ship stage. A leftover branch with no
+  note or worktree doesn't count.
 
 ### Find fix branches
 
@@ -358,8 +329,9 @@ The fix branches bbq-review-fix-prs checks.
 - **Local**: never delete a fix branch while it's the only copy of its fix.
   - **After a skipped or failed attempt**, once its `Bug BBQ attempt:` note
     is logged and committed: remove the attempt's worktree
-    (`git worktree remove --force <path>`; it holds only that attempt's
-    work) and delete its branch (`git branch -D fix/issue-<n>-<slug>`).
+    only if it belongs to this attempt, its HEAD still matches the assigned
+    base and it contains no unexpected changes. Use runtime.md cleanup,
+    then `git branch -d fix/issue-<n>-<slug>`. Preserve any unique commits.
     Then a retry isn't mistaken for work in flight, and the three-tries
     `needs-human` rule counts the notes as in GitHub mode.
   - **At the start of each run**, before collecting bugs or fix branches:
@@ -368,8 +340,7 @@ The fix branches bbq-review-fix-prs checks.
       than the branch's last commit, may be left by an attempt whose cleanup
       didn't finish, or it may be mine. Delete it only when nothing can be
       lost: `git merge-base --is-ancestor <branch> <default>` succeeds (no
-      commits of its own), and its worktree, if any, isn't at
-      `../<repo-dir>-issue-<n>` and has no uncommitted changes
+      commits of its own), and its worktree, if any, has no uncommitted changes and is known to belong to this attempt
       (`git worktree remove <path>` without `--force`, then
       `git branch -d <branch>`). Otherwise leave it and list it in the
       report.
@@ -379,7 +350,10 @@ The fix branches bbq-review-fix-prs checks.
       if `git merge-base --is-ancestor <branch> <default>` succeeds (every
       commit on it has landed), remove its worktree (`git worktree remove
       <path>`, without `--force`) and delete it (`git branch -d <branch>`).
-      Then delete the run branch (`git branch -d bbq/run-<stamp>`). A fix
+      Then remove the run's own worktree if it's still there (`worktree.py
+      remove bbq/run-<stamp> <its HEAD>`), since Git won't delete a branch
+      that is checked out, and delete the run branch
+      (`git branch -d bbq/run-<stamp>`). A fix
       branch with commits that didn't land, or a worktree with uncommitted
       changes, stays; list it in the report.
   - Fix branches on an unmerged run branch stay, so deleting the run branch
