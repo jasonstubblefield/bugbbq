@@ -4,6 +4,7 @@ description: Move open agent-found bugs (GitHub issues, or local .bbq/ bugs when
 argument-hint: "[optional Jira project key] [issue numbers] [--review] [--local|--github]"
 disable-model-invocation: true
 allowed-tools: >-
+  Bash(python3 -B "${CLAUDE_SKILL_DIR}/../bbq-fix-bugs/scripts/tracker.py" *),
   Read, Edit(~/.config/bugbbq/jira-projects.json), Write(~/.config/bugbbq/jira-projects.json),
   Bash(gh auth status:*), Bash(gh repo view:*),
   Bash(gh issue list:*), Bash(gh issue view:*), Bash(gh issue close:*),
@@ -12,6 +13,16 @@ allowed-tools: >-
   Bash(git status:*), Bash(git add:*), Bash(git commit:*), Bash(git show:*),
   Bash(git branch:*), Bash(git worktree list:*), Bash(date:*)
 ---
+
+Read [runtime.md](../bbq-fix-bugs/runtime.md) first, relative to this skill.
+Use its argument, approval, isolation and tool rules throughout. If it or
+its helpers are missing, stop and update all six skills together.
+
+Claude Code only, when the path is expanded, keep the exact quoted path
+in `python3 -B "${CLAUDE_SKILL_DIR}/../bbq-fix-bugs/scripts/tracker.py" mode`
+and append any tracker flag. Use that same directory for other helpers.
+
+Arguments: `[optional Jira project key] [issue numbers] [--review] [--local|--github]`
 
 Move AI-reported bugs into Jira. Uses the Atlassian MCP connector.
 
@@ -24,15 +35,17 @@ mode. In GitHub mode, also follow its "When GitHub mode finds a local
 ledger". In local mode, check `.bbq/` has nothing uncommitted first
 ("Committing tracker changes"; stop if it has).
 
-Stop and tell me if the Atlassian tools aren't available.
+Discover the Atlassian tools by capability as in runtime.md. Names below
+are examples. Stop if the required operations are unavailable. Local mode
+still contacts Jira when this skill is explicitly run. Never contact GitHub
+or a Git remote in local mode.
 
 ## Mode
 
 - **Unattended (default)**: don't ask me which issues. Move every open
   `agent-found` issue that has no fix in flight, or just the issue numbers in
-  $ARGUMENTS. The one thing you may have to ask is the Jira project, and only
-  when neither $ARGUMENTS nor the saved default names it.
-- **Review (`--review` in $ARGUMENTS)**: I pick the issues and confirm the
+  the run arguments. Ask for the destination only if it's missing or ambiguous.
+- **Review (`--review` in the run arguments)**: I pick the issues and confirm the
   project.
 
 ## 1. Pick the bugs
@@ -44,18 +57,13 @@ Stop and tell me if the Atlassian tools aren't available.
    labels), age.
 3. Choose which to convert.
    - **Unattended run**: all of them, or the bug numbers I gave, minus any
-     with a fix in flight. Local mode: `Work in flight` (tracker.md). GitHub
-     mode, checked for all of them at once: a remote branch
-     (`git ls-remote --heads origin 'fix/issue-*'`) or an open PR whose body
-     has a `Fixes #<number>` line (`gh pr list --state open --json number,body --limit 100`;
-     a Bug BBQ run PR has one per fix in it).
+     with a fix in flight. Use `Work in flight` (tracker.md) in either mode.
      List those as skipped; they're about to be fixed anyway.
    - **Review run**: ask. In local mode, first leave out bugs held by an
      unmerged run branch (`Work in flight`) and list them: their
      `status: fixed` is waiting on that branch, and moving them would
      conflict with it. I'll answer with issue numbers, ranges or `all`
-     (e.g. `12, 15-18`). If there are 4 or fewer, use AskUserQuestion with
-     multiSelect instead.
+     (e.g. `12, 15-18`). If there are 4 or fewer, offer multiple selection instead.
 
 ## 2. Pick the team (Jira project)
 
@@ -65,9 +73,9 @@ Each team has its own Jira project. Saved choices are in
 `local:<absolute path of the repo root>` (`git rev-parse --show-toplevel`):
 `{"owner/repo": {"cloudId": "...", "site": "acme.atlassian.net", "project": "WEB"}}`
 
-1. If $ARGUMENTS names a project key, use it.
+1. If the run arguments name a project key, use it.
 2. Otherwise, if this repo has a saved project: use it in an unattended run;
-   in a review run ask with AskUserQuestion: use <project> (Recommended), or
+   in a review run ask using the runtime question method: use <project> (Recommended), or
    pick another.
 3. Otherwise, or if I pick another:
    - Get the Atlassian site and cloudId (getAccessibleAtlassianResources). If
@@ -79,8 +87,7 @@ Each team has its own Jira project. Saved choices are in
 4. Check the project's issue types (getJiraProjectIssueTypesMetadata). Bugs
    go in as `Bug`; issues labeled `enhancement` go in as `Task` (or `Story` if
    there's no Task). If a type you need is missing: in a review run, show me
-   the project's types and ask; in an unattended run, leave those issues on
-   GitHub and list them as failed with the reason.
+   the project's types and ask; in an unattended run, leave those bugs open and list them as failed with the reason.
 
 Tickets go to the project backlog: don't set a sprint.
 

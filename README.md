@@ -4,9 +4,21 @@ Six agent skills that take a bug from "nobody has noticed yet" to "fixed,
 tested and waiting in one PR". They run unattended by default: one command
 finds bugs, fixes them all, checks each fix, and opens **one pull request**
 with every fix that passed, so your team reviews a run once, not bug by bug.
-Nothing is merged unless you add `--merge`. Add `--review` to any of them to
-approve each step yourself. They run inside Claude Code (and, with some
-limits, Codex CLI) and talk to GitHub through the `gh` CLI.
+By default the PR waits for review. Add `--merge` for automatic merging
+when every check passes or `--review` for individual approvals.
+
+Use **Claude Code** or **Codex CLI**. Both load the same workflow and run
+the same checks. Type the commands below with `/` in Claude Code and `$`
+in Codex. For example, try this in a session inside your project.
+
+| Claude Code | Codex CLI |
+|---|---|
+| `/bbq app/Services --local --review` | `$bbq app/Services --local --review` |
+| `/bbq-find-bugs src` | `$bbq-find-bugs src` |
+| `/bbq-find-ui-bugs https://example.org` | `$bbq-find-ui-bugs https://example.org` |
+| `/bbq-fix-bugs 42` | `$bbq-fix-bugs 42` |
+| `/bbq-review-fix-prs --merge` | `$bbq-review-fix-prs --merge` |
+| `/bbq-convert-to-jira --review` | `$bbq-convert-to-jira --review` |
 
 No GitHub repo yet? They also run in [local mode](#local-mode-before-your-first-push):
 bugs are tracked in a `.bbq/` folder committed in your repo, fixes wait on a
@@ -26,8 +38,8 @@ local branch, and nothing is pushed.
 - **`/bbq [path] [url]`**
   Finds bugs in the code (and in a running site if you give a URL), fixes
   them all, and opens one PR with every fix that passes its checks. With
-  `--merge`, it also merges that PR when its CI is green (and no review is
-  required) and watches the deploy.
+  `--merge`, it merges once all checks and required reviews pass and
+  watches the deploy.
 
 **Find**
 
@@ -51,7 +63,7 @@ local branch, and nothing is pushed.
 - **`/bbq-review-fix-prs`**
   Checks each fix branch against its issue and checks that its tests are real
   (see below). The ones that pass are merged into one run branch, which goes
-  up as one PR; it's marked ready for review once its CI is green. A fix that
+  up as one PR. Green CI and no verification holds make it ready for review. A fix that
   fails gets one automatic fix attempt, then is left out and listed in the
   PR. `--merge` merges the PR and watches the deploy.
 
@@ -91,7 +103,7 @@ branch, so one can be reviewed on its own or dropped with a revert.
 Expected values in tests come from the bug report or from your project's
 reference, never from running the code and copying its answer. If your
 project has something to test against (a spec, API docs, the system you're
-porting or emulating), name it in your repo's `CLAUDE.md` and the skills will
+porting or emulating), name it in your repo's `AGENTS.md` or `CLAUDE.md` and the skills will
 use it to find bugs and to write tests:
 
 ```
@@ -149,16 +161,23 @@ lists them and `--local` keeps working on them.
 
 ## Requirements
 
-- [Claude Code](https://claude.com/claude-code). Codex CLI also loads the
-  skills; see [Codex notes](docs/skills.md#codex-notes) for what differs.
-- [GitHub CLI](https://cli.github.com/) (`gh`), logged in: `gh auth login`.
-  Local mode doesn't use it.
-- `git`. The fix skills create worktrees next to your checkout.
-- For `/bbq-find-ui-bugs` and UI fix checks: a browser MCP server. Playwright
-  MCP is best (clean browser, can emulate dark mode):
-  `claude mcp add -s user playwright -- npx -y @playwright/mcp@latest --browser chrome --headless`.
-  Claude in Chrome or a Safari MCP server work as fallbacks.
-- For `/bbq-convert-to-jira`: the Atlassian MCP connector.
+- [Claude Code](https://code.claude.com/docs/en/skills) or
+  [Codex](https://developers.openai.com/codex/skills/).
+- Git with worktree support and Python 3.9+ (`python3`, standard library only).
+  The shared helpers run in the target repository. Give the agent access
+  to the installed skills and room to create sibling worktrees.
+- [GitHub CLI](https://cli.github.com/) authenticated with `gh auth login`
+  for GitHub mode. Local mode needs no GitHub account.
+- A safe test setup. Bug BBQ never copies your working `.env` into
+  worktrees. Use disposable test services and isolated preview data.
+- For UI work, use a browser available to your agent. Playwright MCP with
+  an isolated profile is recommended. Pick the setup command for your host.
+
+  `claude mcp add -s user playwright -- npx -y @playwright/mcp@latest --browser chrome --headless --isolated`
+
+  `codex mcp add playwright -- npx -y @playwright/mcp@latest --browser chrome --headless --isolated`
+
+- For Jira conversion, connect the Atlassian MCP server.
 
 ## Install
 
@@ -189,7 +208,7 @@ claude "Install the Bug BBQ skills: clone https://github.com/jasonstubblefield/b
 Codex CLI:
 
 ```bash
-codex "Install the Bug BBQ skills: clone https://github.com/jasonstubblefield/bugbbq into a temp folder, copy every folder under its skills/ directory into ~/.codex/skills/ (create it if needed), delete the temp folder, then list the bbq skills you installed and read me the Requirements section of its README so I know what else to set up."
+codex "Install the Bug BBQ skills: clone https://github.com/jasonstubblefield/bugbbq into a temp folder, copy every folder under its skills/ directory into ~/.agents/skills/ (create it if needed), delete the temp folder, then list the bbq skills you installed and read me the Requirements section of its README so I know what else to set up."
 ```
 
 Start a new session afterwards so the agent picks up the new skills.
@@ -198,15 +217,17 @@ Start a new session afterwards so the agent picks up the new skills.
 
 ```bash
 git clone https://github.com/jasonstubblefield/bugbbq.git
+mkdir -p ~/.claude/skills ~/.agents/skills
 cp -R bugbbq/skills/bbq* ~/.claude/skills/      # Claude Code
-cp -R bugbbq/skills/bbq* ~/.codex/skills/       # Codex CLI
+cp -R bugbbq/skills/bbq* ~/.agents/skills/       # Codex CLI
 ```
 
 Or symlink the folders instead of copying, so `git pull` updates them.
 
-Install all six together. They share files (`bbq-find-bugs/filing.md`,
-`bbq-find-ui-bugs/verify-ui-fix.md`), `/bbq` reads the other skills' folders,
-and they expect to sit next to each other.
+Install all six together. The shared runtime, tracker and scripts ship
+inside `bbq-fix-bugs`. Both agents can use these folders directly. Keep
+one installation per agent to avoid stale copies. For tools that validate
+strict Codex frontmatter, see [Codex packaging](docs/skills.md#codex-notes).
 
 ### Upgrading from an earlier version
 
@@ -218,6 +239,12 @@ it loads the new skill text.
 ```bash
 npx skills add jasonstubblefield/bugbbq -g -y -s '*' -a claude-code -a codex
 ```
+
+**Upgrading from 4.x.** Install the entire set, including the new `agents/openai.yaml`
+files and `bbq-fix-bugs/scripts/`. Check `python3 --version`. If you already
+use `~/.codex/skills/`, update that installation in place or migrate it to
+`~/.agents/skills/`. Restart your agent. Configure isolated test services
+and add `--isolated` to an existing Playwright setup if needed.
 
 **From 3.x: local mode.** Nothing changes in a repo whose GitHub repo you can
 see: the same issues, branches and one PR. What's new:
@@ -285,7 +312,7 @@ mode of `/bbq-fix-bugs`.
   the new `bbq` folder), and delete the old skill:
 
   ```bash
-  rm -rf ~/.claude/skills/bbq-fix-all-bugs ~/.codex/skills/bbq-fix-all-bugs
+  rm -rf ~/.claude/skills/bbq-fix-all-bugs ~/.agents/skills/bbq-fix-all-bugs
   ```
 
 - Symlinked: `git pull`, add a link for the new `skills/bbq` folder, and
@@ -306,7 +333,7 @@ npx skills remove bbq bbq-convert-to-jira bbq-find-bugs bbq-find-ui-bugs bbq-fix
 If you copied the folders by hand, delete them:
 
 ```bash
-rm -rf ~/.claude/skills/bbq ~/.claude/skills/bbq-* ~/.codex/skills/bbq ~/.codex/skills/bbq-*
+rm -rf ~/.claude/skills/bbq ~/.claude/skills/bbq-* ~/.agents/skills/bbq ~/.agents/skills/bbq-*
 ```
 
 Either way, `~/.config/bugbbq/` (saved Jira project choices) is yours to
@@ -350,10 +377,9 @@ In a repo with no GitHub repo yet, the same commands run in local mode:
 The first run in GitHub mode creates the labels it needs (`bug`,
 `agent-found`, `ui`, and later `needs-human`).
 
-Unattended runs only stay unattended if Claude Code isn't stopping to ask for
-permission. The skills pre-approve their own `gh` and `git` commands, but
-editing files and running your test suite go through your session's
-permission mode, so use one that allows them.
+Both agents respect their own permission settings. Access to Git, helper
+scripts, dependencies, test services and worktrees may require approval.
+See [how both hosts run Bug BBQ](docs/skills.md#codex-notes).
 
 ## What these skills do on their own
 
@@ -377,14 +403,15 @@ skill does.** That means:
 - **Nothing is merged into your default branch** unless you pass `--merge`.
   With it, the run PR is merged only when its CI is green, and never around a
   required review: if your repo requires one, the PR waits for it. If the
-  merge turns the deploy red, the skill reverts the fix that caused it
-  through a revert PR, reopens the issue, and stops if that doesn't get the
-  branch green again.
+  deployment for the exact merged commit fails because of the run,
+  Bug BBQ attempts a revert through another checked PR. It stops on
+  uncertain attribution, a newer default branch or a failed revert.
 - `/bbq` does all of the above in sequence.
 
 **In local mode**, the same skills work on `.bbq/` and local branches, and:
 
-- Bug BBQ never pushes, fetches or touches a remote.
+- Bug BBQ never pushes, fetches or touches a Git remote. An explicit
+  Jira conversion still sends the selected bugs to Jira.
 - Its tracker commits on your branch contain only `.bbq/` files, and it
   stops instead of committing if you have uncommitted changes in `.bbq/`.
   Your own staged or unstaged work is never committed.
@@ -408,13 +435,25 @@ before using `--merge` on something that matters.
 PR, discarding a fix branch, opening a PR and merging each wait for you to
 pick an option.
 
+**Checks shared by both agents**
+
+- The find stage reviews the requested source even when Git has no changes.
+- Up to five native workers can fix bugs in parallel. With fewer available
+  slots the work queues or runs serially. A fixer cannot approve its own
+  work. Without independent review the fix waits for a separate session.
+  If a fresh blind test writer is unavailable, the report records a skip.
+- An unchecked UI fix can go in a draft or on a local review branch.
+  The entire run stays on hold, even with `--merge`. A still-broken fix fails.
+- In review mode, passing held-out tests wait for approval before commit or
+  push. Publication of the run branch and draft PR needs a separate choice.
+
 **In both modes:**
 
 - The agent never touches your credentials. In a review run,
   `/bbq-find-ui-bugs` leaves the tab on the login page and asks you to sign in
   yourself in Chrome or Safari, password manager, passkeys and 2FA included.
   Unattended, it uses a session Chrome or Safari already has, or skips those
-  pages and lists them. Playwright's browser can't be logged into.
+  pages and lists them. Use isolated Playwright for public pages.
 - Forms that send email, take payment or create records on a production site
   are never submitted unattended.
 

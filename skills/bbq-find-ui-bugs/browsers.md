@@ -1,7 +1,7 @@
 # Browser backends for bbq-find-ui-bugs
 
-Use whichever backend was picked in SKILL.md. Each row maps a scan step to that
-backend's tool. Tool names are shown without their prefix:
+Use the backend selected in SKILL.md. These are example mappings. Match
+available capabilities through runtime.md on either host. Tool names are shown without their prefix:
 Playwright `mcp__playwright__`, Chrome `mcp__claude-in-chrome__`, Safari `mcp__safari-mcp__`.
 
 | Step | Playwright | Chrome (Claude in Chrome) | Safari MCP |
@@ -20,16 +20,16 @@ Playwright `mcp__playwright__`, Chrome `mcp__claude-in-chrome__`, Safari `mcp__s
 
 ## Differences that matter
 
-**Playwright** runs its own browser with no saved sessions, usually headless,
-so nobody can log into it. Use it for public pages and the dark-mode pass; for
-pages behind a login, switch to Chrome or Safari (see Logins in SKILL.md).
-It's the only backend that can emulate dark mode.
+**Playwright** may persist cookies between sessions even when headless.
+Prefer `--isolated` without saved storage state. Treat unknown or persistent
+profiles as potentially signed in. Never inspect storage for credentials.
+Use media emulation only when supported. Follow the login and form rules
+in SKILL.md for every backend.
 
 **Chrome** is my real Chrome profile, so I'm probably already logged in. If a
 page asks for a login, follow Logins in SKILL.md: in review mode leave the tab
 there and ask me to log in myself, in an unattended run skip the page. Because it's my real account, anything you submit is
-done as me: follow the form rule in SKILL.md strictly. Load the
-`anthropic-skills:chrome-browser` skill before the first Chrome call.
+done as me: follow the form rule in SKILL.md strictly. Follow any installed browser-specific guidance before use.
 - Phone width: `resize_window` resizes the whole window, and Chrome usually won't
   go below about 500px. After resizing, check `window.innerWidth` with
   `javascript_tool`. If it's over 430, say phone width wasn't fully covered.
@@ -50,4 +50,4 @@ its own theme switch:
   set it with JS, then check the pages
 
 If neither exists, skip the dark-mode pass and say so in the final summary.
-Switch the site back to light afterwards.
+Restore the original theme and viewport afterwards.

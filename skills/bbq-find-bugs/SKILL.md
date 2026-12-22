@@ -4,6 +4,7 @@ description: Review code for real bugs and file every verified one as a GitHub i
 argument-hint: "[directory or files to review] [--review] [--local|--github]"
 disable-model-invocation: true
 allowed-tools: >-
+  Bash(python3 -B "${CLAUDE_SKILL_DIR}/../bbq-fix-bugs/scripts/tracker.py" *),
   Skill(code-review),
   Bash(gh auth status:*), Bash(gh repo view:*), Bash(gh label list:*),
   Bash(gh label create:*), Bash(gh issue list:*), Bash(gh issue view:*),
@@ -13,7 +14,17 @@ allowed-tools: >-
   Bash(git commit:*), Bash(git show:*), Bash(date:*)
 ---
 
-Review $ARGUMENTS for real bugs, not style nits. Ignore TODOs and cosmetic stuff.
+Read [runtime.md](../bbq-fix-bugs/runtime.md) first, relative to this skill.
+Use its argument, approval, isolation and tool rules throughout. If it or
+its helpers are missing, stop and update all six skills together.
+
+Claude Code only, when the path is expanded, keep the exact quoted path
+in `python3 -B "${CLAUDE_SKILL_DIR}/../bbq-fix-bugs/scripts/tracker.py" mode`
+and append any tracker flag. Use that same directory for other helpers.
+
+Arguments: `[directory or files to review] [--review] [--local|--github]`
+
+Review the requested source for real bugs. Ignore style nits and TODOs.
 
 ## Choose the mode
 
@@ -29,17 +40,30 @@ follow its "When GitHub mode finds a local ledger".
   that isn't a duplicate, then report. If no target was given, review the
   repo's own source code (skip dependencies, generated files, build output
   and `.bbq/`).
-- **Review (`--review` in $ARGUMENTS)**: ask before filing each issue. If no
+- **Review (`--review` in the run arguments)**: ask before filing each issue. If no
   target was given, ask me which directory or files to review.
 
 `--review`, `--local` and `--github` are flags, not part of the target.
 
 ## 1. Find candidates
 
-Run the `code-review` skill at `high` on the target (`high <target>`) to
-collect candidates. Keep only correctness findings; drop reuse, simplification
-and efficiency suggestions. If `code-review` isn't available, review the code
-yourself.
+Use the same procedure in both agents, including a clean checkout:
+
+1. Inventory the target's tracked source, tests and contracts. Review current
+   behavior across the requested files, including pre-existing bugs. A clean
+   diff is never a clean bill of health. Flag uncommitted-only findings
+   separately if they cannot be reproduced on the fix base.
+2. Trace inputs through callers, validation, authorization and data access
+   to visible results. Check boundaries, error paths, tenant isolation,
+   transactions, retries, races, lost writes, serialization and API contracts.
+3. Compare against project references and tests. Look for missing cases
+   and assertions that could let incorrect behavior pass. Ignore speculative
+   risks and refactoring advice. Report areas you couldn't cover.
+
+Claude's `code-review` or another available reviewer can supplement this
+pass. Give an explicit path and include pre-existing findings where supported.
+Never enable automatic edits or posting. Apply the same verification below
+to every candidate, including those from tools.
 
 ## 2. Verify each one before showing it to me
 
