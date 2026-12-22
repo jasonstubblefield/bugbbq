@@ -244,7 +244,8 @@ npx skills add jasonstubblefield/bugbbq -g -y -s '*' -a claude-code -a codex
 files and `bbq-fix-bugs/scripts/`. Check `python3 --version`. If you already
 use `~/.codex/skills/`, update that installation in place or migrate it to
 `~/.agents/skills/`. Restart your agent. Configure isolated test services
-and add `--isolated` to an existing Playwright setup if needed.
+and add `--isolated` to an existing Playwright setup if needed. In Codex,
+check [Codex permissions](#codex-permissions) before an unattended run.
 
 **From 3.x: local mode.** Nothing changes in a repo whose GitHub repo you can
 see: the same issues, branches and one PR. What's new:
@@ -380,6 +381,40 @@ The first run in GitHub mode creates the labels it needs (`bug`,
 Both agents respect their own permission settings. Access to Git, helper
 scripts, dependencies, test services and worktrees may require approval.
 See [how both hosts run Bug BBQ](docs/skills.md#codex-notes).
+
+### Codex permissions
+
+Codex's default sandbox (`workspace-write`) blocks three things Bug BBQ
+needs: writing to `.git`, creating worktrees beside your checkout, and the
+network, which `gh` uses. Bug BBQ asks for approval on the commands that
+need them, so pick how those get answered:
+
+- **You answer them**: start `codex` as usual and approve as they come up.
+- **Codex's reviewer answers them**: for a run you don't want to sit with,
+  `codex --approve-for-me`, then `$bbq`. The sandbox stays on.
+- **No approvals at all** (`approval_policy = "never"`, CI): allow the
+  access up front, for that project only. From the project folder:
+
+  ```bash
+  parent=$(dirname "$(git rev-parse --show-toplevel)")
+  gitdir=$(git rev-parse --absolute-git-dir)
+  common=$(git rev-parse --path-format=absolute --git-common-dir)
+  codex -s workspace-write -c approval_policy=never \
+    -c "sandbox_workspace_write.writable_roots=[\"$parent\",\"$gitdir\",\"$common\"]" \
+    -c sandbox_workspace_write.network_access=true
+  ```
+
+  The same options work after `codex exec`, where `-a never` placed before
+  `exec` has no effect.
+
+  This lets every command in the session write to `.git` (hooks included)
+  and to the folder that holds your project, and use the network. Leave out
+  the network line for local mode. Keep the project in a folder of its own
+  if you don't want its neighbours writable.
+
+If access is blocked and nothing can approve it, Bug BBQ stops before it
+writes anything and says what's missing. You don't need
+`--dangerously-bypass-approvals-and-sandbox`.
 
 ## What these skills do on their own
 

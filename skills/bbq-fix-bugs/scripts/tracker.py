@@ -6,7 +6,7 @@ import json
 import re
 import subprocess
 
-from common import cli, git, root, run, worktrees
+from common import blocked, cli, failure, git, root, run, worktrees
 
 
 def mode(forced):
@@ -32,7 +32,7 @@ def mode(forced):
                 return dict(result, mode="github", repo=data["nameWithOwner"],
                             default=default, base="origin/" + default)
             if forced or "Could not resolve to a Repository" not in response.stderr:
-                raise RuntimeError("GitHub repository lookup failed. Check access and connectivity.")
+                raise failure(response)
             result["notice"] = (f"GitHub can't find {repo}; using the local tracker in .bbq/. "
                                 "Pass --github to force GitHub mode.")
     default = git("branch", "--show-current")
@@ -160,6 +160,7 @@ def main():
     flags = commands.add_parser("mode", allow_abbrev=False).add_mutually_exclusive_group()
     for source in ("local", "github"):
         flags.add_argument("--" + source, dest="force", action="store_const", const=source)
+    commands.add_parser("access")
     commands.add_parser("next")
     for command in ("duplicates", "flight"):
         sub = commands.add_parser(command)
@@ -169,6 +170,8 @@ def main():
     args = parser.parse_args()
     if args.command == "mode":
         return mode(args.force)
+    if args.command == "access":
+        return {"blocked": blocked()}
     if args.command == "next":
         return max(bugs(), default=0) + 1
     if args.command == "duplicates":

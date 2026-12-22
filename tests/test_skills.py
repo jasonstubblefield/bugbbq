@@ -217,6 +217,75 @@ sys.exit(status)
             self.assertFalse(path.exists())
         self.helper("worktree", "create", "../store", base, fail=True)
 
+    @unittest.skipIf(os.geteuid() == 0, "root ignores file modes")
+    def test_blocked_paths_change_nothing(self):
+        base = self.git("rev-parse", "HEAD")
+        self.assertEqual(self.helper("tracker", "access"), {"blocked": {}})
+        branch = "fix/issue-3-fee"
+        # A read-only parent alone would make Git leave the new branch behind.
+        # So would part of .git, which some sandboxes protect on its own.
+        self.helper("worktree", "create", "proof-3", base)
+        for name, path in (("worktrees", self.tmp), ("git", self.repo / ".git"),
+                           ("git", self.repo / ".git/worktrees"),
+                           ("git", self.repo / ".git/objects")):
+            mode = path.stat().st_mode
+            path.chmod(0o555)
+            try:
+                self.assertEqual(self.helper("tracker", "access"), {"blocked": {name: [str(path)]}})
+                self.assertIn("no write access", self.helper("worktree", "create", branch, base, fail=True))
+            finally:
+                path.chmod(mode)
+            self.assertEqual(self.git("branch", "--list", branch), "")
+        work = Path(self.helper("worktree", "create", branch, base)["path"])
+        self.assertTrue(work.is_dir())
+
+    @unittest.skipIf(os.geteuid() == 0, "root ignores file modes")
+    def test_linked_checkout_reports_both_git_directories(self):
+        base = self.git("rev-parse", "HEAD")
+        main_git = self.repo / ".git"
+        self.repo = Path(self.helper("worktree", "create", "proof-4", base)["path"])
+        own = main_git / "worktrees" / self.repo.name
+        for path in (own, main_git):
+            path.chmod(0o555)
+        try:
+            self.assertEqual(self.helper("tracker", "access"),
+                             {"blocked": {"git": [str(own), str(main_git)]}})
+        finally:
+            for path in (main_git, own):
+                path.chmod(0o755)
+
+    def test_failure_names_the_primary_cause(self):
+        sys.path.insert(0, str(self.tools))
+        self.addCleanup(sys.path.remove, str(self.tools))
+        from common import failure
+        for output, expected in [
+                ("ssh: connect to host github.com port 22: Operation not permitted\n"
+                 "fatal: Could not read from remote repository.", "no network access"),
+                ("fatal: Unable to create '/r/.git/index.lock': Permission denied", "write blocked"),
+                ("error: could not lock config: Read-only file system", "write blocked"),
+                ("warning: couldn't create cache file (errno=Operation not permitted)\n"
+                 "fatal: Needed a single revision", None),
+                ("git@github.com: Permission denied (publickey).", None)]:
+            message = str(failure(subprocess.CompletedProcess(["git", "fetch"], 128, "", output)))
+            if expected:
+                self.assertIn(expected, message)
+            else:
+                self.assertEqual(message, "git fetch failed (exit 128)")
+
+    def test_offline_is_not_a_login_problem(self):
+        self.git("remote", "add", "origin", "https://github.com/example/store.git")
+        # What gh prints for a valid login when the sandbox has no network.
+        offline = ("X Failed to log in to github.com\n- The token in default is invalid.\n"
+                   'Error: Get "https://api.github.com/": dial tcp: lookup api.github.com: no such host')
+        for fixture in ({"auth status": [offline, 1]},
+                        {"auth status": ["", 0], "repo view": ["error connecting to api.github.com", 1]}):
+            self.env["GH_FIXTURE"] = json.dumps(fixture)
+            message = self.helper("tracker", "mode", fail=True)
+            self.assertIn("no network access", message)
+            self.assertNotIn("api.github.com", message)
+        self.env["GH_FIXTURE"] = json.dumps({"auth status": ["not logged in", 1]})
+        self.assertNotIn("network", self.helper("tracker", "mode", fail=True))
+
     def proof(self, red="confirmed", held="4/4", suite="pending", ui="none", tamper="ok"):
         return self.helper("gate", "proof", "--tamper", tamper, "--red", red,
                            "--held-out", held, "--ui", ui, "--suite", suite)["decision"]

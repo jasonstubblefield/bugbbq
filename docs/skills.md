@@ -562,6 +562,16 @@ under `policy` in each `agents/openai.yaml`. Keep both protections when
 copying. Codex loads user skills from `~/.agents/skills/`. If your setup
 already uses `~/.codex/skills/`, avoid adding a duplicate copy.
 
+**Sandbox.** In Codex's default `workspace-write` mode `.git` is read-only,
+the folder beside your checkout isn't writable and the network is off. Each
+run starts with `tracker.py access`, which lists the blocked paths without
+writing anything. The skills then request approval for the exact commands
+that need more. If approvals are off, they stop before the first write, so
+no uncommitted `.bbq/` files or half-made branches are left for the next
+run. A command the sandbox blocked never counts as one of a bug's three
+tries. See [Codex permissions](../README.md#codex-permissions) for the setup
+choices.
+
 Some strict validators reject Claude's extra frontmatter. For a Codex-only
 distribution run `python3 tools/package_codex.py <new-directory>` from the
 source checkout. This exports the same instructions, references, policy and
@@ -616,6 +626,11 @@ instructions, tests and both guides when a contract changes.
 
 - **"gh isn't authenticated."** `gh auth login`, then rerun. If the repo
   isn't on GitHub yet and you want local mode anyway, pass `--local`.
+- **"no network access" or "write blocked" in Codex.** The sandbox stopped
+  the command. Your `gh` login is probably fine: inside the sandbox
+  `gh auth status` calls a valid token invalid because it can't reach
+  GitHub. Approve the command, or see
+  [Codex permissions](../README.md#codex-permissions).
 - **"GitHub can't find owner/repo; using the local tracker."** The remote
   points at a repo that doesn't exist yet, or at a private one your `gh`
   account can't see. If it's the second, stop the run, fix access (or pass

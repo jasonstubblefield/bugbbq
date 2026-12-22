@@ -83,10 +83,15 @@ proof.md, filing.md, browsers.md, verify-ui-fix.md and the shared scripts
 exist in the installed folders. On a missing or stale dependency, stop
 and identify it. Update all six skills together using the README.
 
+Do runtime.md's "Sandbox access" check once, for everything the whole
+pipeline needs, and stop here if that access can't be had. A run that can
+file bugs but not commit or branch leaves half its work behind.
+
 Then follow "Choose the mode" in `../bbq-fix-bugs/tracker.md`, once for the
 whole run. It stops the run if `gh` isn't logged in for a GitHub repo, and
 in GitHub mode tells you to mention any open bugs in a local ledger. Pass
-the resolved tracker result and review choice to every stage. If it printed the "GitHub can't find" line, that stays the
+the resolved tracker result, access result and review choice to every
+stage. If it printed the "GitHub can't find" line, that stays the
 first line of your output.
 
 - **Unattended (default)**: run every stage in its unattended mode. Don't ask

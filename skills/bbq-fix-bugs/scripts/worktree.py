@@ -3,7 +3,7 @@
 import argparse
 import re
 
-from common import check_sha, cli, git, root, worktrees
+from common import blocked, check_sha, cli, git, root, worktrees
 
 
 def location(task):
@@ -30,6 +30,11 @@ def main():
     branch = args.task if "/" in args.task else ""
     if path.is_symlink():
         raise ValueError("worktree path is a symlink")
+    # Git would leave a new branch behind if only the worktree path is blocked.
+    denied = blocked()
+    if paths := denied.get("git", []) + denied.get("worktrees", []):
+        raise ValueError(f"nothing changed, no write access to {', '.join(paths)}. "
+                         "Request the host's approval for this command.")
     if args.action == "create":
         if path.exists():
             raise ValueError("worktree path already exists, inspect before resuming")

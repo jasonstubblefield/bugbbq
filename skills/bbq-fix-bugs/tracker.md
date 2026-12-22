@@ -16,7 +16,7 @@ tracker.md") instead of a command, and do its form for the run's mode.
 
 ## Choose the mode
 
-After runtime.md, run `tracker.py mode [--local | --github]` once from
+After runtime.md and its "Sandbox access" check, run `tracker.py mode [--local | --github]` once from
 the target repository. Pass only the explicit tracker flag, if any. Reject
 both flags together. When bbq supplies a resolved mode, reuse that result
 without running detection again. Use the returned `root`, `mode`, `default`
@@ -201,6 +201,11 @@ a `status_note`). Commit your edits before the next Bug BBQ run.
   different parts of the file, so merging the run branch normally doesn't
   conflict. If it does (I edited a bug's front matter by hand meanwhile),
   `git merge --abort`, keep the run branch and tell me.
+- **A commit the sandbox blocked** (`.git/index.lock`: `Operation not
+  permitted` or `Read-only file system`) isn't a hook failure. Request
+  approval for the same command per runtime.md and run it again. If it's
+  declined, leave the files uncommitted and give me the exact command,
+  since the next run stops on uncommitted `.bbq/` files.
 - **Hooks run** on these commits (never `--no-verify`). If a hook fails,
   leave the `.bbq/` changes uncommitted, carry on, and say so at the top of
   the report. After each commit, check that

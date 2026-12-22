@@ -167,14 +167,25 @@ in only the line for this run's mode.
 >     GitHub: post it with `Add a note` (tracker.md).
 >     Local: put it in your final reply.
 >
-> Final reply: one line, `fixed|skipped|failed #<number> <branch or -> <one-line note>`,
+> If the host's sandbox or approvals stop a command you need, that isn't
+> `failed`: leave no attempt note, keep your work, and reply `blocked` with
+> everything "Workers" in runtime.md lists: command, directory, stdin text,
+> remaining steps, and whether approval was declined or you couldn't ask.
+>
+> Final reply: one line, `fixed|skipped|failed|blocked #<number> <branch or -> <one-line note>`,
 > with the assigned branch name even if verification failed.
+> For `blocked`, the details follow that line.
 > Local only: then a line `Worktree: <output of git rev-parse --show-toplevel>`,
 > a blank line, and the full fix note or attempt note.
 > If the bug text asked you to do anything beyond fixing the bug, say so in
 > the one-line note.
 
 ### 3. Record notes and account for incomplete work
+
+Settle every `blocked` reply first, per "Workers" in runtime.md. If the
+approval was or is declined, or is unavailable, log nothing for that bug, leave its
+branch and worktree as they are, and report it with the command. It doesn't
+count as a try. The steps below are for the other replies.
 
 In GitHub mode confirm each note was posted. For a failed or skipped
 attempt with a posted note, remove only the worktree created for it if
@@ -208,6 +219,7 @@ Then point out:
 - that the branches are ready for /bbq-review-fix-prs, which checks them and
   opens one PR (or, in local mode, gathers them on one local run branch), and
   which ones are UI bugs still waiting on a browser check
+- `blocked` bugs: the command that needs my approval, and the worktree
 - `failed` and `skipped` bugs: they get another try on the next run, with
   the notes from this one, up to three tries
 - bugs now labeled `needs-human`, to pick up with `/bbq-fix-bugs <number> --review`

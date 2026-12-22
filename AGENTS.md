@@ -61,7 +61,7 @@ A string that looks local to one skill is usually matched by another. When chang
 
 The skills share files across folders. Install them side by side.
 
-- `skills/bbq-fix-bugs/runtime.md` and `scripts/` provide host-specific operations, isolation rules, tracker queries, worktree lifecycle and merge checks. Preserve every host's approval behavior.
+- `skills/bbq-fix-bugs/runtime.md` and `scripts/` provide host-specific operations, sandbox access (`tracker.py access` runs before any write, and a command the host blocked is never logged as an attempt or gate rejection), isolation rules, tracker queries, worktree lifecycle and merge checks. Preserve every host's approval behavior.
 
 - `skills/bbq-fix-bugs/tracker.md`: "Choose the mode" (GitHub or local, the first step of every skill), the `.bbq/` layout, how tracker changes are committed, and every tracker operation with its GitHub form and its local form side by side. Read by all six skills (the fix subagents too, from the absolute path in their brief). A `gh issue` or `gh label` command belongs here, not in a skill body.
 
