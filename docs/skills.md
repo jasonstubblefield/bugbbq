@@ -148,7 +148,7 @@ skill merged it (`--merge`), it cleans up right away; if you merged it
 yourself, the next run does. Either way, a fix branch is deleted only if all
 its commits landed and its worktree has no uncommitted changes (a leftover
 from an interrupted attempt likewise only if it has no commits of its own), and the
-merged run branch is deleted with it. If you delete an unmerged run branch,
+merged run branch and its worktree are deleted with it. If you delete an unmerged run branch,
 its fixes go back to waiting for the next `/bbq-review-fix-prs`.
 
 **What doesn't happen in local mode:** pushes, fetches, PRs, CI, deploy

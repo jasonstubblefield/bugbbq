@@ -419,7 +419,8 @@ for me, merged, or why it couldn't be merged). For a held run, list the
 required verification and omit merge instructions. Otherwise show how to take it from
 here: `git merge --no-ff bbq/run-<stamp>` to merge it myself, or
 `git branch -D bbq/run-<stamp>` to drop it (its fixes go back in line for
-the next run).
+the next run). If the run worktree is still there, give the
+`git worktree remove <path>` that has to come before dropping it.
 
 Then a table: bug, what happened (in the run / fixed and in the run / left
 out and why / discarded / reverted), proof check, UI check. Fixes left out

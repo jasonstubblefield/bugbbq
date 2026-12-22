@@ -350,7 +350,10 @@ The fix branches bbq-review-fix-prs checks.
       if `git merge-base --is-ancestor <branch> <default>` succeeds (every
       commit on it has landed), remove its worktree (`git worktree remove
       <path>`, without `--force`) and delete it (`git branch -d <branch>`).
-      Then delete the run branch (`git branch -d bbq/run-<stamp>`). A fix
+      Then remove the run's own worktree if it's still there (`worktree.py
+      remove bbq/run-<stamp> <its HEAD>`), since Git won't delete a branch
+      that is checked out, and delete the run branch
+      (`git branch -d bbq/run-<stamp>`). A fix
       branch with commits that didn't land, or a worktree with uncommitted
       changes, stays; list it in the report.
   - Fix branches on an unmerged run branch stay, so deleting the run branch

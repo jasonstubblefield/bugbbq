@@ -320,6 +320,25 @@ sys.exit(status)
         self.commit("shipping.py", "unrelated change")
         self.helper(*args, tested, head, fail=True)
 
+    def test_cleanup_after_merging_a_run_by_hand(self):
+        base = self.git("rev-parse", "HEAD")
+        work = Path(self.helper("worktree", "create", RUN, base)["path"])
+        head = self.commit("fixed", "verified code", work)
+        self.git("merge", "--no-ff", "-m", "Merge run", RUN)
+        # Git refuses to delete a branch that a worktree still has checked out.
+        self.git("branch", "-d", RUN, fail=True)
+        mine = work / "mine"
+        mine.write_text("do not lose")
+        self.helper("worktree", "remove", RUN, head, fail=True)
+        self.assertEqual(mine.read_text(), "do not lose")
+        self.assertTrue(self.git("branch", "--list", RUN))
+        mine.unlink()
+        self.helper("worktree", "remove", RUN, head)
+        self.git("branch", "-d", RUN)
+        steps = (SKILLS / "bbq-fix-bugs/tracker.md").read_text()
+        self.assertLess(steps.index("remove bbq/run-<stamp>"),
+                        steps.index("git branch -d bbq/run-<stamp>"))
+
     def test_local_revision_drift(self):
         base = self.git("rev-parse", "HEAD")
         work = Path(self.helper("worktree", "create", RUN, base)["path"])

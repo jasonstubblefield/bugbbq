@@ -240,14 +240,17 @@ it loads the new skill text.
 npx skills add jasonstubblefield/bugbbq -g -y -s '*' -a claude-code -a codex
 ```
 
-**Upgrading from 4.x.** Install the entire set, including the new `agents/openai.yaml`
-files and `bbq-fix-bugs/scripts/`. Check `python3 --version`. If you already
+**From 3.x: Python, test setup and Codex.** Python 3.9 or newer is now
+required: check `python3 --version`. Bug BBQ no longer copies your `.env`
+into worktrees, so tests that need configuration need a test-only one. Install
+the entire set, including the new `agents/openai.yaml` files and
+`bbq-fix-bugs/scripts/`. If you already
 use `~/.codex/skills/`, update that installation in place or migrate it to
 `~/.agents/skills/`. Restart your agent. Configure isolated test services
 and add `--isolated` to an existing Playwright setup if needed. In Codex,
 check [Codex permissions](#codex-permissions) before an unattended run.
 
-**From 3.x: local mode.** Nothing changes in a repo whose GitHub repo you can
+**From 3.0: local mode.** Nothing changes in a repo whose GitHub repo you can
 see: the same issues, branches and one PR. What's new:
 
 - The skills now also run in a repo with no GitHub repo yet (no `origin`, a
