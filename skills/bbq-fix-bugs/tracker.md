@@ -227,6 +227,7 @@ local form.
   missing:
   - `bug`: `gh label create bug --color d73a4a --description "Something isn't working"`
   - `agent-found`: `gh label create agent-found --color 5319e7 --description "Found by an agent scan"`
+  - `enhancement`: `gh label create enhancement --color a2eeef --description "New feature or request"`
   - `ui`: `gh label create ui --color 1d76db --description "User interface bug"`
   - `needs-human`: `gh label create needs-human --color b60205 --description "Agents couldn't fix this"`
 - **Local**: nothing. Labels are words in the front matter.

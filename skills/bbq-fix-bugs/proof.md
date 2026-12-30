@@ -43,6 +43,9 @@ says what the right answer is, the bug needs a product decision: report
    input of the same kind. Use the test framework's table or data-provider
    form if it has one. Include one case that already worked, so the fix can't
    pass by breaking the normal path.
+   For slow code, count the work (queries, requests, rows loaded, calls) at
+   two sizes and check that the results are unchanged. Never assert on
+   elapsed time: it passes and fails by chance.
 3. **Then fix the cause.** No branches on the test's inputs, no detecting the
    test environment. If the fix is right, it's right for inputs the test
    doesn't mention.
@@ -129,7 +132,8 @@ copies.
    > report says is expected, using the project's test framework. Vary the
    > inputs: the reported trigger, boundaries, and other inputs of the same
    > kind. Take every expected value from the report, the project's
-   > reference or its docs, never from running the code. Run them; the ones
+   > reference or its docs, never from running the code. If the report is
+   > about slow code, count the work it does, never the time. Run them; the ones
    > about the bug should fail here. Don't fix anything and don't look at
    > other branches, pull requests or `.bbq/`. Reply with the test file path, its
    > full contents, and for each case the source of its expected value.

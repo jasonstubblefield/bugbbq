@@ -1,7 +1,7 @@
 ---
 name: bbq
 description: Run the whole Bug BBQ pipeline unattended. Find bugs in the code (and in a running site if I give a URL), fix them all, and open one PR with every fix that passes its checks, or keep them on one local branch when the repo has no GitHub repo yet. --merge also merges it when it's green; --review runs each stage with my approval
-argument-hint: "[directory or files] [site url] [--browser playwright|chrome|safari] [--merge] [--review] [--local|--github]"
+argument-hint: "[directory or files] [site url] [--browser playwright|chrome|safari] [--improvements] [--merge] [--review] [--local|--github]"
 disable-model-invocation: true
 allowed-tools: >-
   Bash(python3 -B "${CLAUDE_SKILL_DIR}/../bbq-fix-bugs/scripts/tracker.py" *),
@@ -60,7 +60,7 @@ Claude Code only, when the path is expanded, keep the exact quoted path
 in `python3 -B "${CLAUDE_SKILL_DIR}/../bbq-fix-bugs/scripts/tracker.py" mode`
 and append any tracker flag. Use that same directory for other helpers.
 
-Arguments: `[directory or files] [site url] [--browser playwright|chrome|safari] [--merge] [--review] [--local|--github]`
+Arguments: `[directory or files] [site url] [--browser playwright|chrome|safari] [--improvements] [--merge] [--review] [--local|--github]`
 
 Run every Bug BBQ stage in order: find, fix, then gather every fix that
 passes its checks into one PR (GitHub mode) or one local run branch (local
@@ -100,7 +100,8 @@ first line of your output.
 - **Review (`--review` in the run arguments)**: run every stage in its review mode,
   so I approve each issue, each fix and what happens to the PR.
 
-Remove `--review`, `--local`, `--github` and `--merge` from the code target.
+Remove `--improvements`, `--review`, `--local`, `--github` and `--merge` from
+the code target. Pass `--improvements` only to `bbq-find-bugs`.
 Pass a supplied HTTP(S) URL to the UI scan and `--browser <name>` to both
 UI scanning and fix verification. Pass merge intent only to shipping.
 Treat remaining paths as the code target. Use explicit stage inputs when
@@ -139,8 +140,8 @@ for me (`/bbq-review-fix-prs <number> --review`).
 
 One report for the whole run:
 
-- **Found**: issues filed (number, severity, title), duplicates skipped, pages
-  or forms the UI scan skipped and why
+- **Found**: issues filed (number, severity, title), improvements filed
+  separately, duplicates skipped, pages or forms the UI scan skipped and why
 - **The PR** (GitHub) or **the run branch** (local): its link or name and
   state (ready for review, draft with CI pending or red, waiting for me,
   merged), then a table of bug, outcome (in the run / left out and why /
@@ -148,7 +149,8 @@ One report for the whole run:
 - **Deploy**: after any confirmed GitHub merge, the matching deploy result
 - **Tracker** (local mode): the `.bbq/` commits made, and any tracker
   changes left uncommitted and why
-- **Needs me**: the PR or run branch to review, then everything still open,
+- **Needs me**: security holes held back from a public repo first, then the
+  PR or run branch to review, then everything still open,
   `needs-human` bugs first, with the command to pick it up
   (`/bbq-fix-bugs <number> --review`, `/bbq-review-fix-prs <number> --review`)
 - leftover worktrees from `git worktree list`

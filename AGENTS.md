@@ -44,7 +44,7 @@ Unattended invariants, promised in the README: never merge into the default bran
 
 A string that looks local to one skill is usually matched by another. When changing one, grep `skills/`, `docs/skills.md` and `README.md` for it.
 
-- **Labels**: `bug` + `agent-found` (plus `ui` for UI bugs). Created by `Prepare labels` in `tracker.md` (GitHub) or written in bug front matter (local); filtered on by `List open bugs` in the fix skills and `bbq-convert-to-jira`. Unattended `bbq-fix-bugs` and `bbq` require both labels, `bbq-fix-bugs --review` lists all `bug` issues, `bbq-convert-to-jira` takes any `agent-found` (including `enhancement`).
+- **Labels**: `bug` + `agent-found` (plus `ui` for UI bugs). Created by `Prepare labels` in `tracker.md` (GitHub) or written in bug front matter (local); filtered on by `List open bugs` in the fix skills and `bbq-convert-to-jira`. Unattended `bbq-fix-bugs` and `bbq` require both labels, `bbq-fix-bugs --review` lists all `bug` issues, `bbq-convert-to-jira` takes any `agent-found` (including `enhancement`). `bbq-find-bugs --improvements` files `enhancement` + `agent-found`, never `bug`; that missing `bug` label is what keeps the fix skills off working code, and `bbq-fix-bugs` also drops anything labeled `enhancement` in both modes, even with `bug` or named by number.
 - **Branch names**: fix branches `fix/issue-<number>-<short-slug>`, run branches `bbq/run-<YYYYMMDD-HHMM>`, revert branches `bbq/revert-<stamp>`. They appear in the skill bodies, in the "work in flight" detection (remote branch, open PR, local worktree), in how `bbq-review-fix-prs` selects fix branches, and in the `allowed-tools` frontmatter patterns (`Bash(git push -u origin fix/issue-*)`, `Bash(git push -u origin bbq/*)` and similar). Renaming one without updating `allowed-tools` breaks permissions silently.
 - **Worktree paths**: `../<repo-dir>-issue-<number>` (also used for in-flight detection) and `../<repo-dir>-bbq-run-<stamp>`.
 - **Fix note**: an issue comment (local: a log entry) whose first line is `Bug BBQ fix: <branch>`, followed by the `Proof:` block, what changed and (UI bugs) the UI check line. Written by `bbq-fix-bugs` when it pushes (local: when the orchestrator logs the subagent's reply); it's how `bbq-review-fix-prs` finds fix branches and their proof, and in GitHub mode only notes by the running account count.
@@ -67,12 +67,16 @@ The skills share files across folders. Install them side by side.
 
 - `skills/bbq-fix-bugs/proof.md`: what counts as evidence for a fix. Where expected values may come from (the target repo's named reference, then the issue, never the code's own output), the test-first rules for the fixer, and the four gate checks (tamper, red, held-out, suite). Used by `bbq-fix-bugs` (its subagent brief passes the absolute path) and `bbq-review-fix-prs`. It must stay language and framework neutral: the skills are used on any kind of project.
 
-- `skills/bbq-find-bugs/filing.md`: label setup, title rules, Summary block, duplicate search and the file/skip/edit confirmation loop. Used by both find skills.
+- `skills/bbq-find-bugs/filing.md`: label setup, title rules, Summary block, what to do with security holes (no secrets, not filed unattended in a public repo), duplicate search and the file/skip/edit confirmation loop. Used by both find skills.
 - `skills/bbq-find-ui-bugs/verify-ui-fix.md`: how to serve a worktree and re-run a UI repro. Used by `bbq-fix-bugs` and `bbq-review-fix-prs`.
 
 `skills/bbq-find-ui-bugs/browsers.md` maps each scan step to the Playwright, Claude in Chrome and Safari MCP tool names. A new browser tool has to be added there and to the `allowed-tools` list in `bbq-find-ui-bugs/SKILL.md`.
 
 `skills/bbq/SKILL.md` carries the union of the four stage skills' `allowed-tools` (find, find-ui, fix, review). Any tool added to a stage skill has to be added there too.
+
+## What counts as a bug
+
+Defined once, under "What counts" in `skills/bbq-find-bugs/SKILL.md`: wrong behaviour, security holes and slow code, each with a concrete trigger and harm. Keep that bar when adding a kind, because `bbq-fix-bugs` has to turn every `bug` into a failing test (`proof.md`: slow code is proven by counting work, never by timing it). Anything that can't fail a test is an improvement. A target repo's `REVIEW.md` can add rules but can't skip verification or widen what a run may write.
 
 ## Writing conventions for skill text
 

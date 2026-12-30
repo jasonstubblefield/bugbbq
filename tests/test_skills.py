@@ -4,6 +4,7 @@ from datetime import date, timedelta
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -111,6 +112,23 @@ sys.exit(status)
             self.assertEqual(self.proof(), "include")
             self.assertIn("subtotal > 50", (self.repo / "shipping.py").read_text())
         self.assertFalse(self.log.exists())
+
+    def test_flags_and_improvement_labels_agree(self):
+        flags = {}
+        for path in SKILLS.glob("*/SKILL.md"):
+            text = path.read_text()
+            hint = re.search(r'^argument-hint: "(.*)"$', text, re.M)[1]
+            # Codex never sees the hint, so the body has to list the same flags.
+            self.assertIn(f"\nArguments: `{hint}`\n", text)
+            flags[path.parent.name] = "[--improvements]" in hint
+        self.assertEqual({name for name, has in flags.items() if has}, {"bbq", "bbq-find-bugs"})
+        # Without the bug label, the fix skills never pick an improvement up.
+        self.assertIn("`enhancement,agent-found`, never `bug`",
+                      (SKILLS / "bbq-find-bugs/SKILL.md").read_text())
+        self.assertIn("exactly `enhancement,agent-found`, without `bug`",
+                      " ".join((SKILLS / "bbq-find-bugs/filing.md").read_text().split()))
+        self.assertIn("gh label create enhancement ",
+                      (SKILLS / "bbq-fix-bugs/tracker.md").read_text())
 
     def test_local_ignores_remote_and_rejects_detached_head(self):
         self.git("remote", "add", "origin", "git@github.com:example/store.git")

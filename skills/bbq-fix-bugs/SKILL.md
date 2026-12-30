@@ -90,7 +90,9 @@ the report.
    each run" part of `Clean up fix branches`.
 3. `List open bugs` with labels `bug,agent-found` (both labels; agent-found
    enhancements are not for this skill). If I named issue numbers, use those
-   bugs instead, whatever their labels.
+   bugs instead, whatever their labels. Either way, drop anything labeled
+   `enhancement`, even if it also has `bug`, and say so: working code has no
+   failing test to prove a change with.
 4. Drop any bug that has `Work in flight` (tracker.md).
 5. Drop bugs that have run out of tries. Each earlier unattended attempt
    that didn't end in a fix branch left a note starting `Bug BBQ attempt`
@@ -252,6 +254,8 @@ no work in flight. For each, tell me:
 Ask me to pick using runtime.md, with one option per recommendation, with its
 number, title and complexity. I can type a different bug number under Other.
 If I named exactly one bug in the run arguments, skip the question and use it.
+Leave out anything labeled `enhancement`; if that's what I named, say this
+skill can't prove a change to working code, and stop.
 
 If I pick one that already has a branch, a PR or a run branch, don't start
 over. Point me to `/bbq-review-fix-prs <number> --review` for a fix branch,
