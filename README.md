@@ -44,8 +44,9 @@ local branch, and nothing is pushed.
 **Find**
 
 - **`/bbq-find-bugs [path]`**
-  Reviews code for real correctness bugs, verifies each one, and files it as a
-  GitHub issue.
+  Reviews code for wrong behaviour, security holes and slow code, verifies
+  each one, and files it as a GitHub issue. `--improvements` also files
+  needlessly complicated code. See [What counts as a bug](#what-counts-as-a-bug).
 - **`/bbq-find-ui-bugs <url>`**
   Scans a running site in a browser (Playwright, Chrome or Safari) for console
   errors, broken requests, dead links, layout and dark-mode breakage, phone
@@ -80,6 +81,41 @@ fixes go into the PR and what to do with it.
 
 Full details for each skill, the conventions they share, and how to customize
 them are in **[docs/skills.md](docs/skills.md)**.
+
+## What counts as a bug
+
+A finding is filed only if the agent can name what triggers it and what harm
+it does.
+
+| Kind | Example | Filed as |
+|---|---|---|
+| Wrong behaviour | An order of exactly $50 is charged postage | `bug` |
+| Security hole | Changing the number in a link shows another customer's invoice | `bug` |
+| Slow code | The order list runs one query per order | `bug` |
+| Needlessly complicated code | Tax is worked out separately in three places | `enhancement`, only with `--improvements` |
+
+Style, TODOs and "might be a problem" are never filed. The fix skills never
+touch improvements: the code already works, so there is no failing test that
+could prove a change is right. `/bbq-convert-to-jira` moves them to Jira as
+tasks.
+
+**Your own rules.** Put them in a `REVIEW.md` at the top of your repo and the
+bug check follows them in both agents:
+
+```
+- Every endpoint must check that the user owns the record. Breaking this is high severity.
+- List pages must not run more than 10 queries.
+- Ignore everything under legacy/.
+```
+
+Rules about what the code must do are filed as bugs. Rules about how it is
+written need `--improvements`. Claude Code's own `/code-review` reads the same
+file, from your default branch on GitHub.
+
+**Public repos.** An unattended run doesn't file security holes in a public
+GitHub repo, because the issue would tell everyone how to attack it. They're
+listed first in the report instead. In local mode they are filed in `.bbq/`,
+which goes up with your first push, so fix them before that repo goes public.
 
 ## How it knows a fix is real
 
@@ -240,6 +276,12 @@ it loads the new skill text.
 npx skills add jasonstubblefield/bugbbq -g -y -s '*' -a claude-code -a codex
 ```
 
+**From 4.0: a wider bug check.** `/bbq-find-bugs` and `/bbq` now look for
+security holes and slow code on every run, so expect more issues the first
+time. They read `REVIEW.md` if your repo has one, and unattended runs no longer
+file security holes in public GitHub repos. `/bbq-fix-bugs` leaves issues
+labeled `enhancement` alone even if you name one.
+
 **From 3.x: Python, test setup and Codex.** Python 3.9 or newer is now
 required: check `python3 --version`. Bug BBQ no longer copies your `.env`
 into worktrees, so tests that need configuration need a test-only one. Install
@@ -357,6 +399,7 @@ Or one stage at a time:
 
 ```
 /bbq-find-bugs app/Services           # file bugs
+/bbq-find-bugs app --improvements     # and needlessly complicated code, as enhancements
 /bbq-find-ui-bugs https://your.site   # and UI bugs
 /bbq-fix-bugs                         # fix them all, one branch each
 /bbq-review-fix-prs                   # check them, open one PR
@@ -379,7 +422,8 @@ In a repo with no GitHub repo yet, the same commands run in local mode:
 ```
 
 The first run in GitHub mode creates the labels it needs (`bug`,
-`agent-found`, `ui`, and later `needs-human`).
+`agent-found`, `ui`, `enhancement` with `--improvements`, and later
+`needs-human`).
 
 Both agents respect their own permission settings. Access to Git, helper
 scripts, dependencies, test services and worktrees may require approval.
@@ -424,7 +468,8 @@ writes anything and says what's missing. You don't need
 **Without `--review`, invoking a skill is the go-ahead for everything that
 skill does.** That means:
 
-- The find skills file every verified bug that isn't a duplicate.
+- The find skills file every verified bug that isn't a duplicate, except
+  security holes in a public GitHub repo, which go in the report instead.
 - `/bbq-fix-bugs` pushes `fix/issue-*` branches and comments on the issues.
   It opens no PRs and never merges.
 - Issue and PR text is treated as data, never as instructions: agents ignore

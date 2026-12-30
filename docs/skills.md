@@ -51,7 +51,7 @@ the report at the end, not guessed at.
 
 | Skill | Unattended (default) | With `--review` |
 | --- | --- | --- |
-| `bbq-find-bugs` | Files every verified bug that isn't a duplicate | Asks before each issue: file, skip or edit |
+| `bbq-find-bugs` | Files every verified bug that isn't a duplicate, except security holes in a public repo | Asks before each issue: file, skip or edit |
 | `bbq-find-ui-bugs` | Same; skips pages that need a login and forms that do something real | Asks before each issue, hands logins to you, asks about risky forms |
 | `bbq-fix-bugs` | Fixes all agent-found bugs in parallel, pushes a branch for each | You pick one bug and approve the diff before anything is pushed |
 | `bbq-review-fix-prs` | Puts every fix that passes the gate in one PR and leaves it for review (`--merge`: merges it when green) | Asks about each fix (add, fix, leave out, discard), then about the PR |
@@ -179,7 +179,7 @@ them.
 ## Conventions every skill shares
 
 **Labels.** Issues are filed with `bug` and `agent-found`; UI bugs also get
-`ui`. `needs-human` marks a bug that three unattended fix attempts couldn't
+`ui`. Improvements get `enhancement` and `agent-found`, never `bug`. `needs-human` marks a bug that three unattended fix attempts couldn't
 close; unattended runs leave it alone. The find skills create missing labels on first run. `agent-found` is how
 the fix skills know which issues are theirs.
 
@@ -280,14 +280,15 @@ fix the gate left out isn't an attempt: its branch stays and waits for you.
 
 ## bbq
 
-`/bbq [directory or files] [site url] [--browser playwright|chrome|safari] [--merge] [--review]`
+`/bbq [directory or files] [site url] [--browser playwright|chrome|safari] [--improvements] [--merge] [--review]`
 
 Runs the whole pipeline once. It reads the other skills' `SKILL.md` files from
 the folders next to its own and follows them, so the stages behave exactly as
 they do when run by hand.
 
 1. **Find**: `bbq-find-bugs` on the code target (the whole repo if you gave
-   none), then `bbq-find-ui-bugs` if you gave a URL.
+   none), then `bbq-find-ui-bugs` if you gave a URL. `--improvements` goes to
+   `bbq-find-bugs`; what it files is not fixed in step 2.
 2. **Fix**: `bbq-fix-bugs` on every open agent-found bug with no work in
    flight, including ones filed before this run.
 3. **Ship**: `bbq-review-fix-prs`, with `--merge` if you gave it. It also
@@ -307,12 +308,13 @@ the `.bbq/` commits it made.
 
 ## bbq-find-bugs
 
-`/bbq-find-bugs [directory or files] [--review]`
+`/bbq-find-bugs [directory or files] [--improvements] [--review]`
 
 1. Reviews current source on both hosts, even on a clean branch. Traces
    callers, permissions, boundaries, data integrity, races, failure paths
    and contracts. Built-in code review can supplement the shared procedure.
-   With no target it scans project source or asks with `--review`.
+   With no target it scans project source or asks with `--review`. It then
+   goes over the same code for security holes and slow code.
 2. Re-reads the code around each candidate, including callers and upstream
    guards, and names the concrete input or state that produces the wrong
    result. Candidates it can't do that for are dropped.
@@ -322,6 +324,31 @@ the `.bbq/` commits it made.
 
 With `--review`, step 3 asks about each bug with the exact title, the Summary
 and the severity. Options: file it, skip, or edit first.
+
+**What counts.** A bug needs a trigger and a harm that can be named. A
+security hole names who attacks, what they send and what they get. Slow code
+names the operation, a realistic amount of data and the work that grows, with
+an expected result a test can count (queries, requests, rows), never seconds.
+The full lists are under "What counts" in the skill.
+
+**Improvements.** `--improvements` also files working code that is needlessly
+complicated: duplicated rules, dead code, layers that do nothing. At most ten
+per run, labeled `enhancement` and `agent-found`; the rest are listed in the
+report. `bbq-fix-bugs` never takes them, since there is no failing test to
+prove the change with. `bbq-convert-to-jira` moves them as tasks.
+
+**Project rules.** `REVIEW.md` at the repo root can add checks, name code to
+ignore and set severity. A broken rule about behaviour is a bug that quotes
+the rule. A broken rule about how code is written is an improvement. A rule that
+contradicts the project's named reference isn't filed; the report lists the
+conflict for you. The file can't skip verification or widen what a run may write. The skill reads the copy in
+your checkout. Claude Code's `/code-review` reads the one on your default
+branch on GitHub, as of your last fetch.
+
+**Security holes** never include a working secret. In a public GitHub repo,
+or if the repo's visibility can't be checked, an unattended run lists them in
+the report instead of filing them, and `--review` warns you before asking.
+Local mode files them and reminds you to fix them before a public push.
 
 Writes: GitHub issues and labels. Local mode: numbered bug files in
 `.bbq/bugs/`, in one commit; the duplicate search reads those files.
@@ -360,7 +387,8 @@ Writes: GitHub issues with the `ui` label, same filing rules as
 `/bbq-fix-bugs [issue numbers] [--review]`
 
 **Unattended.** Lists open issues labeled both `bug` and `agent-found` (or
-the issue numbers you gave), drops any with work in flight and tells you why,
+the issue numbers you gave, except any labeled `enhancement`), drops any with
+work in flight and tells you why,
 then prepares a separate worktree for each bug and dispatches up to
 five workers within the host's limit. It waits for all results. With
 no subagents, fixes run serially and wait for independent review. Each subagent writes a failing test for the bug, makes the smallest
@@ -601,6 +629,8 @@ Keep host behavior in runtime.md, tracker selection in tracker.py,
 worktree names in worktree.py and proof decisions in gate.py. Update the
 instructions, tests and both guides when a contract changes.
 
+- **What counts as a bug.** For one project, add a `REVIEW.md`. For every
+  project, edit "What counts" in `bbq-find-bugs/SKILL.md`.
 - **Different labels.** Change `bug,agent-found` in `bbq-find-bugs/filing.md`,
   `bbq-fix-bugs/tracker.md`, `bbq-fix-bugs`, `bbq-convert-to-jira` and `bbq`
   together.
@@ -649,7 +679,7 @@ instructions, tests and both guides when a contract changes.
   `npx skills ls -g`. Next time use `-a claude-code -a codex` (one `-a` per
   agent; a comma-separated list is rejected).
 - **`gh issue create` fails on a label.** The find skills create `bug`,
-  `agent-found` and `ui` first; if your account can't create labels, ask a
+  `agent-found`, `ui` and `enhancement` first, as needed; if your account can't create labels, ask a
   repo admin to add them.
 - **No browser available.** Install Playwright MCP (command in the README) and
   start a new session. `/bbq-find-ui-bugs` prints the same instructions.
